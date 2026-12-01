@@ -100,7 +100,7 @@ export const UpdateKnowledgeBaseBuyerFiltersSchema = z
       .enum(["aboveTheLine", "belowTheLine"])
       .optional()
       .describe(
-        "Which knowledge-base tab should remain active after the update"
+        "Deprecated and ignored: the API no longer stores which editor tab is open. Accepted so older callers keep working."
       )
   })
   .refine(
@@ -190,7 +190,6 @@ export async function handleUpdateKnowledgeBaseBuyerFilters(
       {
         success: true,
         message: "Knowledge base buyer filters updated successfully.",
-        activeTab: data.activeIndividualFilterTab,
         companyFilters: data.companyFilters,
         decisionMakers: data.decisionMakers,
         individualContributors: data.individualContributors,
@@ -252,7 +251,7 @@ const buyerFilterGroupJsonSchema = (description: string) => ({
 export const updateKnowledgeBaseBuyerFiltersTool = {
   name: "update_knowledge_base_buyer_filters",
   description:
-    "Update the knowledge-base buyer filters: company size, industries and HQ locations, plus each tab's keywords in job title, excluded keywords, seniorities and locations (tabs: decision_makers, individual_contributors = End Users, full_buying_committee). Within a group you send, each list you include replaces the stored list and lists you leave out are kept, so to add a keyword, read the current list with get_knowledge_base_buyer_filters and send it back with the addition. These filters drive who outreach and contact-finding workflows target: confirm the exact change with the user before calling.",
+    "Update the knowledge-base buyer filters: company size, industries and HQ locations, plus each tab's keywords in job title, excluded keywords, seniorities and locations (tabs: decision_makers, individual_contributors = End Users, full_buying_committee). Within a group you send, each list you include replaces the stored list and lists you leave out are kept, so to add a keyword, read the current list with get_knowledge_base_buyer_filters and send it back with the addition. Industries are matched by name to the Knowledge Base's industry list; an unknown company size, industry, seniority or country is rejected with the offending values listed, and nothing is saved. The Full Buying Committee uses the Decision Makers seniorities. A member who can't edit workspace settings (Viewer) can't make this change. These filters drive who outreach and contact-finding workflows target: confirm the exact change with the user before calling.",
   inputSchema: {
     type: "object",
     properties: {
@@ -303,7 +302,8 @@ export const updateKnowledgeBaseBuyerFiltersTool = {
       active_tab: {
         type: "string",
         enum: ["aboveTheLine", "belowTheLine"],
-        description: "Which knowledge-base tab should remain active"
+        description:
+          "Deprecated and ignored: the API no longer stores which editor tab is open."
       }
     }
   }
