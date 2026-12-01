@@ -3,11 +3,7 @@
  * Handles all HTTP communication with the Letterbox backend
  */
 
-import axios, {
-  AxiosInstance,
-  AxiosError,
-  InternalAxiosRequestConfig
-} from "axios";
+import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from "axios";
 import type {
   LetterboxConfig,
   LetterboxResponse,
@@ -54,27 +50,18 @@ export const API_V2_RATE_LIMIT_MAX_RETRY_SECONDS = 30;
 /** Seconds to wait before retrying a v2 429 once, or null to not retry. */
 export function toApiV2RetryDelaySeconds(error: unknown): number | null {
   if (!axios.isAxiosError(error) || error.response?.status !== 429) return null;
-  const config = error.config as
-    | (InternalAxiosRequestConfig & { apiV2Retried?: boolean })
-    | undefined;
-  if (
-    !config ||
-    config.apiV2Retried ||
-    !String(config.url || "").startsWith("/api/v2/")
-  ) {
+  const config = error.config as (InternalAxiosRequestConfig & { apiV2Retried?: boolean }) | undefined;
+  if (!config || config.apiV2Retried || !String(config.url || "").startsWith("/api/v2/")) {
     return null;
   }
   const retryAfterSeconds = Number(error.response?.headers?.["retry-after"]);
   if (!Number.isFinite(retryAfterSeconds) || retryAfterSeconds < 0) return null;
-  return retryAfterSeconds <= API_V2_RATE_LIMIT_MAX_RETRY_SECONDS
-    ? retryAfterSeconds
-    : null;
+  return retryAfterSeconds <= API_V2_RATE_LIMIT_MAX_RETRY_SECONDS ? retryAfterSeconds : null;
 }
 
 /** API v2's 404 for a company that is not in the workspace's table. */
 export function isAccountNotFoundError(error: unknown): boolean {
-  if (!axios.isAxiosError(error) || error.response?.status !== 404)
-    return false;
+  if (!axios.isAxiosError(error) || error.response?.status !== 404) return false;
   const data = error.response.data as { error?: { code?: string } } | undefined;
   return data?.error?.code === "account_not_found";
 }
@@ -100,20 +87,11 @@ export class LetterboxClient {
     });
     this.client.interceptors.response.use(undefined, async (error: unknown) => {
       const retryDelaySeconds = toApiV2RetryDelaySeconds(error);
-      if (
-        retryDelaySeconds === null ||
-        !axios.isAxiosError(error) ||
-        !error.config
-      ) {
+      if (retryDelaySeconds === null || !axios.isAxiosError(error) || !error.config) {
         throw error;
       }
-      await new Promise((resolve) =>
-        setTimeout(resolve, retryDelaySeconds * 1000)
-      );
-      return this.client.request({
-        ...error.config,
-        apiV2Retried: true
-      } as InternalAxiosRequestConfig);
+      await new Promise((resolve) => setTimeout(resolve, retryDelaySeconds * 1000));
+      return this.client.request({ ...error.config, apiV2Retried: true } as InternalAxiosRequestConfig);
     });
   }
 
@@ -215,15 +193,10 @@ export class LetterboxClient {
     );
     try {
       const [accounts, metrics, filterOptions] = await Promise.all([
-        this.client.get(`/api/v2/accounts?${toQueryString(accountsQuery)}`, {
-          timeout
-        }),
+        this.client.get(`/api/v2/accounts?${toQueryString(accountsQuery)}`, { timeout }),
         wantsSummary ? this.readCompetitorMetrics(params) : null,
         wantsFilterOptions || wantsCustomColumns
-          ? this.client.get("/api/v2/fields", {
-              params: { object: "account" },
-              timeout
-            })
+          ? this.client.get("/api/v2/fields", { params: { object: "account" }, timeout })
           : null
       ]);
       if (!accounts.data?.data) {
@@ -302,11 +275,7 @@ export class LetterboxClient {
       ...(reads.signals ? ["contacts.signals"] : [])
     ].join(",");
     const accountQuery = reads.signals
-      ? {
-          fields: accountFields,
-          include: "contacts",
-          max_contacts_per_account: 100
-        }
+      ? { fields: accountFields, include: "contacts", max_contacts_per_account: 100 }
       : { fields: accountFields, include: "" };
     try {
       let account;
@@ -325,39 +294,30 @@ export class LetterboxClient {
         if (!accountId) return notFound;
       }
       const path = `/api/v2/accounts/${encodeURIComponent(accountId)}`;
-      const [
-        accountResponse,
-        outreach,
-        opportunities,
-        buyingCommittee,
-        jobPostings
-      ] = await Promise.all([
-        account || this.client.get(path, { params: accountQuery, timeout }),
-        reads.outreach
-          ? this.client.get(`${path}/outreach`, {
-              params: {
-                include: "contact_info",
-                ...(params.activityLimit !== undefined
-                  ? { activity_limit: params.activityLimit }
-                  : {})
-              },
-              timeout
-            })
-          : null,
-        reads.opportunities
-          ? this.client.get(`${path}/opportunities`, { timeout })
-          : null,
-        // Committee contacts have always carried enriched email / phone here.
-        reads.buyingCommittee
-          ? this.client.get(`${path}/buying-committee`, {
-              params: { include: "contact_info" },
-              timeout
-            })
-          : null,
-        reads.jobPostings
-          ? this.client.get(`${path}/job-postings`, { timeout })
-          : null
-      ]);
+      const [accountResponse, outreach, opportunities, buyingCommittee, jobPostings] =
+        await Promise.all([
+          account || this.client.get(path, { params: accountQuery, timeout }),
+          reads.outreach
+            ? this.client.get(`${path}/outreach`, {
+                params: {
+                  include: "contact_info",
+                  ...(params.activityLimit !== undefined
+                    ? { activity_limit: params.activityLimit }
+                    : {})
+                },
+                timeout
+              })
+            : null,
+          reads.opportunities ? this.client.get(`${path}/opportunities`, { timeout }) : null,
+          // Committee contacts have always carried enriched email / phone here.
+          reads.buyingCommittee
+            ? this.client.get(`${path}/buying-committee`, {
+                params: { include: "contact_info" },
+                timeout
+              })
+            : null,
+          reads.jobPostings ? this.client.get(`${path}/job-postings`, { timeout }) : null
+        ]);
       if (!accountResponse.data?.data) {
         throw new Error("Empty competitor monitoring account details response");
       }
