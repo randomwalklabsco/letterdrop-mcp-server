@@ -68,9 +68,9 @@ export const COMPETITOR_MONITORING_EXISTING_ACCOUNT = [
 ] as const;
 
 // Sorting only takes effect for these three; anything else silently falls back
-// to lastEngaged, so the tools do not offer it.
+// to latestSignalDate, so the tools do not offer it.
 export const COMPETITOR_MONITORING_SORT_FIELDS = [
-  "lastEngaged",
+  "latestSignalDate",
   "priority",
   "dealDateCreated"
 ] as const;
@@ -102,7 +102,7 @@ export const DEAL_OWNER_EMAIL_DESCRIPTION =
   "Optional: filter by the CRM opportunity owner's email — the dealOwnerEmail each row reports. This is not the account owner; use account_owner_email for that";
 
 export const SORT_FIELD_DESCRIPTION =
-  "Optional: sort field. Accepted values: lastEngaged (default), priority, dealDateCreated";
+  "Optional: sort field. Accepted values: latestSignalDate (default), priority, dealDateCreated";
 
 /**
  * The stage is an inference, and previously_aware_of_competitor is
@@ -126,7 +126,7 @@ export const GUESSED_STAGE_NOTE =
  * <date>"); a tool result has nothing but field names, so it has to be said.
  */
 export const HISTORIC_CONNECTION_NOTE =
-  "PAST vs NEW records — read this before drawing any conclusion about recency. A contact with isHistoricInitialConnection: true (or an account with hasOnlyHistoricInitialConnections: true) PREDATES tracking: the relationship already existed, and the workspace's first import recorded it. Never count it as new activity, as a recent signal, as evidence of a live cycle, or as a reason the account is in market now. Its activity timestamps (lastEngaged, firstEngaged, connectionTimestamp) are deliberately null because nothing was observed; collectedDate is only when the import recorded the record, so never present collectedDate as an activity date. Rows with isHistoricInitialConnection: false are observed signals, and there collectedDate matches lastEngaged.";
+  "PAST vs NEW records — read this before drawing any conclusion about recency. A contact with isHistoricInitialConnection: true (or an account with hasOnlyHistoricInitialConnections: true) PREDATES tracking: the relationship already existed, and the workspace's first import recorded it. Never count it as new activity, as a recent signal, as evidence of a live cycle, or as a reason the account is in market now. Its activity timestamps (latestSignalDate, firstSignalDate, connectionTimestamp) are deliberately null because nothing was observed; collectedDate is only when the import recorded the record, so never present collectedDate as an activity date. Rows with isHistoricInitialConnection: false are observed signals, and there collectedDate matches latestSignalDate.";
 
 /**
  * The signal-owner-vs-committee caveat, the second thing a reader of
@@ -176,11 +176,12 @@ export const BUDGETED_RECOMMENDATION_NOTE =
   "BUDGETED OUTREACH — `recommendedAction` is the outbound channel or channel combination allocated to this contact by the workspace's current weekly email, social-network, and call capacity plan. Use `recommendedChannels.socialNetwork`, `.email`, and `.call` when you need machine-readable booleans instead of parsing the label. An empty `recommendedAction` means no action was allocated to that contact in the current plan (or no current plan is available); never invent an action or interpret the blank as evidence that the person is unreachable or unqualified.";
 
 /**
- * GET-10596 — the lead's own email and phone, which the rows now carry so a
- * caller never has to enrich someone this workspace already enriched.
+ * The lead's business email and phone, which the rows carry so a caller never
+ * has to enrich someone this workspace already enriched. Business details only:
+ * no personal addresses or numbers are returned.
  */
 export const CONTACT_INFO_NOTE =
-  "CONTACT DETAILS — each person carries `workEmail`, `personalEmails` (a list) and `phone`: the contact details this workspace has already enriched for that person (its workflows' contact-info step, and personal emails it has paid for). Use them directly instead of enriching the person again. A blank value means nothing has been found yet for this workspace, not that the person has none. These are the lead's own details; `contactedByOwner.email` is your teammate's address, and `recommendedChannels.email` is a channel flag, not an address.";
+  "CONTACT DETAILS — each person carries `businessEmail` and `businessPhone`: the business contact details (work email on the employer's domain, work or direct-dial phone) this workspace has already found for that person. No personal email, personal phone, home address or date of birth is ever returned. Use them directly instead of enriching the person again. A blank value means nothing has been found yet for this workspace, not that the person has none. These are the lead's own details; `contactedByOwner.email` is your teammate's address, and `recommendedChannels.email` is a channel flag, not an address.";
 
 /**
  * JSON Schema fragments for the filters every competitor monitoring tool

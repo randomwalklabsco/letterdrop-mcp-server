@@ -304,7 +304,7 @@ export class LetterboxClient {
               })
             : null,
           reads.opportunities ? this.client.get(`${path}/opportunities`, { timeout }) : null,
-          // Committee contacts have always carried enriched email / phone here.
+          // Committee contacts carry their business email / phone here.
           reads.buyingCommittee
             ? this.client.get(`${path}/buying-committee`, {
                 params: { include: "contact_info" },

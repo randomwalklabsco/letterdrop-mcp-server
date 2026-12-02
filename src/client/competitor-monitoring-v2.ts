@@ -55,6 +55,8 @@ const PRIORITY_LABELS: Record<string, string> = {
 };
 
 const SORT_FIELDS: Record<string, string> = {
+  latestSignalDate: "latest_signal_date",
+  // Earlier name for latestSignalDate, still accepted from older callers.
   lastEngaged: "latest_signal_date",
   priority: "account_priority",
   dealDateCreated: "crm_latest_opp_created_date",
@@ -70,6 +72,54 @@ const asList = (value: unknown): string[] =>
     .filter(Boolean);
 
 const unique = (values: string[]) => [...new Set(values)];
+
+// Consumer mailbox domains. An address on one of these is a personal address,
+// not a business one, so it is never returned as a business email.
+const CONSUMER_EMAIL_DOMAINS = new Set([
+  "gmail.com",
+  "googlemail.com",
+  "yahoo.com",
+  "ymail.com",
+  "rocketmail.com",
+  "outlook.com",
+  "hotmail.com",
+  "live.com",
+  "msn.com",
+  "icloud.com",
+  "me.com",
+  "mac.com",
+  "aol.com",
+  "proton.me",
+  "protonmail.com",
+  "pm.me",
+  "gmx.com",
+  "gmx.net",
+  "gmx.de",
+  "web.de",
+  "mail.com",
+  "zoho.com",
+  "yandex.com",
+  "yandex.ru",
+  "mail.ru",
+  "qq.com",
+  "163.com",
+  "126.com",
+  "fastmail.com",
+  "hey.com",
+  "tutanota.com"
+]);
+
+const CONSUMER_EMAIL_DOMAIN_PREFIXES = ["yahoo.", "hotmail.", "outlook.", "live.", "gmail."];
+
+/** The address when it is on a business domain; "" for a consumer mailbox. */
+export function businessEmailOf(value: unknown): string {
+  const address = text(value).trim();
+  const domain = address.split("@")[1]?.toLowerCase() || "";
+  if (!domain) return "";
+  if (CONSUMER_EMAIL_DOMAINS.has(domain)) return "";
+  if (CONSUMER_EMAIL_DOMAIN_PREFIXES.some((prefix) => domain.startsWith(prefix))) return "";
+  return address;
+}
 
 /**
  * The tools' `filters` object (snake_case keys from
@@ -247,8 +297,8 @@ export function toCompetitorApiV2AccountsQuery(params: CompetitorAccountsRequest
       String(params.sortOrder || "DESC").toUpperCase() === "ASC" ? "asc" : "desc"
     ]);
   }
-  // The tools have always returned each person's enriched email / phone; v2
-  // makes that opt-in, so ask for it.
+  // The tools return each person's business email and phone; v2 makes that
+  // opt-in, so ask for it.
   const include = (params.include || []).filter((token) => ACCOUNT_INCLUDES.has(token));
   pairs.push(["include", [...include, "contact_info"].join(",")]);
   if (params.maxContactsPerAccount !== undefined) {
@@ -470,12 +520,12 @@ function toEngagementKind(signalType: string): { type: string; engagementType: s
 function fromSignal(signal: Row): Row {
   const kind = toEngagementKind(text(signal.signal_type));
   return {
-    activityId: text(signal.signal_id),
+    signalId: text(signal.signal_id),
     jobTitle: text(signal.competitor_rep_title),
     companyName: text(signal.competitor_name),
     ...kind,
     postUrl: text(signalContentSourceUrlOf(signal)),
-    activityOn: dateOrNull(signal.signal_date) || dateOrNull(signalRecordedDateOf(signal)),
+    signalDate: dateOrNull(signal.signal_date) || dateOrNull(signalRecordedDateOf(signal)),
     isHistoric: isHistoricV2Signal(signal),
     summary: text(signal.signal_summary)
   };
@@ -495,9 +545,8 @@ function fromContact(contact: Row, account: Row): Row {
     contactBucket: contactBucketOf(contact),
     companyName: text(account.company_name),
     companyDomain: text(account.company_domain),
-    workEmail: text(contact.contact_work_email),
-    personalEmails: [],
-    phone: text(contact.contact_phone_number),
+    businessEmail: businessEmailOf(contact.contact_work_email),
+    businessPhone: text(contact.contact_phone_number),
     recommendedAction: text(contact.recommended_channels),
     recommendedChannels: recommendedChannelsOf(contact),
     // The API's "Signal Contact" is this tool's "Engaged Contact".
@@ -515,9 +564,9 @@ function fromContact(contact: Row, account: Row): Row {
     competitors: isEngaged
       ? unique(signals.map((signal) => text(signal.competitor_name)).filter(Boolean))
       : splitCompetitors(account.account_competitors),
-    firstEngaged: dateOrNull(contact.contact_first_signal_date),
-    lastEngaged: dateOrNull(contact.contact_latest_signal_date),
-    lastActivity: latest ? text(latest.signal_summary) : "",
+    firstSignalDate: dateOrNull(contact.contact_first_signal_date),
+    latestSignalDate: dateOrNull(contact.contact_latest_signal_date),
+    latestSignalSummary: latest ? text(latest.signal_summary) : "",
     isHistoricInitialConnection: isHistoricV2Contact(contact),
     buyingCommitteeRole: text(contact.contact_buying_committee_role),
     contacted: contact.outreach_contacted === true,
@@ -526,7 +575,7 @@ function fromContact(contact: Row, account: Row): Row {
       name: text(contact.outreach_contacted_by_name),
       email: text(contact.outreach_contacted_by_email)
     },
-    engagements: signals.map(fromSignal)
+    signals: signals.map(fromSignal)
   };
 }
 
@@ -586,10 +635,10 @@ export function fromCompetitorApiV2Account(account: Row): Row {
     optimalOutreachDate: dateOrNull(account.account_optimal_outreach_date),
     evaluatingVendorsConfirmation:
       account.account_evaluating_vendors_confirmed === true ? { confirmed: true } : null,
-    firstEngaged: dateOrNull(account.first_signal_date),
-    lastEngaged: dateOrNull(account.latest_signal_date),
+    firstSignalDate: dateOrNull(account.first_signal_date),
+    latestSignalDate: dateOrNull(account.latest_signal_date),
     signalDateApproximate: account.first_signal_date_approximate === true,
-    lastActivity: text(account.latest_signal_summary),
+    latestSignalSummary: text(account.latest_signal_summary),
     hasOnlyHistoricInitialConnections: hasOnlyHistoricV2Contacts(account),
     dealStatus: text(account.crm_latest_opp_stage),
     dealStage: text(account.crm_latest_opp_stage),
@@ -804,7 +853,7 @@ function fromOutreach(data: Row): Row {
     contactActivity: ((data.contact_activity || []) as Row[]).map((contact) => ({
       name: text(contact.contact_name),
       jobTitle: text(contact.contact_job_title),
-      email: text(contact.contact_work_email),
+      businessEmail: businessEmailOf(contact.contact_work_email),
       crmSource: text(contact.crm_source),
       contacted: contact.outreach_contacted === true,
       replied: contact.outreach_replied === true,
@@ -825,7 +874,7 @@ function fromOutreach(data: Row): Row {
       snippet: text(activity.snippet),
       ownerName: text(activity.owner_name),
       contactName: text(activity.contact_name),
-      contactEmail: text(activity.contact_work_email),
+      contactBusinessEmail: businessEmailOf(activity.contact_work_email),
       activityDetails: {
         attribution: {
           label: text(activity.outreach_attribution),
@@ -879,7 +928,7 @@ export function toCompetitorAccountDetailsResponse({
             return {
               signalType: kind.type,
               engagementType: kind.engagementType,
-              activityOn:
+              signalDate:
                 dateOrNull(signal.signal_date) || dateOrNull(signalRecordedDateOf(signal)),
               isHistoric: isHistoricV2Signal(signal)
             };
