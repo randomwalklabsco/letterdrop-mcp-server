@@ -82,12 +82,10 @@ export interface CompetitorMonitoringAccountContact {
   jobTitle?: string;
   companyName?: string;
   companyDomain?: string;
-  /** GET-10596 — the person's work email, when already found; "" otherwise. */
-  workEmail?: string;
-  /** GET-10596 — the person's personal email addresses already found. */
-  personalEmails?: string[];
-  /** GET-10596 — the person's phone number, when already found; "" otherwise. */
-  phone?: string;
+  /** Work email on a business domain, when already found; "" otherwise. */
+  businessEmail?: string;
+  /** Work or direct-dial phone, when already found; "" otherwise. */
+  businessPhone?: string;
   /** Suggested outbound channel or channel combination for this person. */
   recommendedAction?: string;
   /** Channel flags derived from recommendedAction; `email` is not an email address. */
@@ -99,16 +97,16 @@ export interface CompetitorMonitoringAccountContact {
   /** Always true in `contacts`; false only on buyingCommittee entries. */
   hasOwnSignal?: boolean;
   connectedWithDate?: string;
-  firstEngaged?: string | null;
-  lastEngaged?: string | null;
-  lastActivity?: string;
+  firstSignalDate?: string | null;
+  latestSignalDate?: string | null;
+  latestSignalSummary?: string;
   isHistoricInitialConnection?: boolean;
   /** Seniority classification of this person, NOT membership of buyingCommittee[]. */
   buyingCommitteeRole?: string;
   contacted?: boolean;
   replied?: boolean;
   contactedByOwner?: CompetitorContactedByOwner;
-  engagements?: Array<Record<string, unknown>>;
+  signals?: Array<Record<string, unknown>>;
   image?: string;
   aboutSection?: string;
   currentRoleDescription?: string;
@@ -122,12 +120,10 @@ export interface CompetitorBuyingCommitteeContact {
   jobTitle?: string;
   companyName?: string;
   companyDomain?: string;
-  /** GET-10596 — the person's work email, when already found; "" otherwise. */
-  workEmail?: string;
-  /** GET-10596 — the person's personal email addresses already found. */
-  personalEmails?: string[];
-  /** GET-10596 — the person's phone number, when already found; "" otherwise. */
-  phone?: string;
+  /** Work email on a business domain, when already found; "" otherwise. */
+  businessEmail?: string;
+  /** Work or direct-dial phone, when already found; "" otherwise. */
+  businessPhone?: string;
   /** Suggested outbound channel or channel combination for this person. */
   recommendedAction?: string;
   /** Channel flags derived from recommendedAction; `email` is not an email address. */
@@ -190,11 +186,11 @@ export interface CompetitorMonitoringAccount {
   optimalOutreachDate?: string | null;
   evaluatingVendorsConfirmation?: Record<string, unknown> | null;
   foundAt?: string | null;
-  firstEngaged?: string | null;
-  lastEngaged?: string | null;
+  firstSignalDate?: string | null;
+  latestSignalDate?: string | null;
   signalDate?: string | null;
   signalDateApproximate?: boolean;
-  lastActivity?: string;
+  latestSignalSummary?: string;
   hasOnlyHistoricInitialConnections?: boolean;
   dealStatus?: string;
   dealStage?: string;

@@ -7,6 +7,7 @@ import {
 } from "../dist/client/letterbox-client.js";
 import {
   COMPETITOR_API_V2_METRICS,
+  businessEmailOf,
   fromCompetitorApiV2Account,
   profileUrlKeysOf,
   recommendedChannelKeysOf,
@@ -196,7 +197,7 @@ test("maps a v2 account back to the row the tools return", () => {
   assert.deepEqual(row.customColumnValues, { "hubspot:company:Tier": ["A"] });
   const [contact] = row.contacts;
   assert.equal(contact.vanityName, "jane-doe");
-  assert.equal(contact.workEmail, "jane@acme.com");
+  assert.equal(contact.businessEmail, "jane@acme.com");
   assert.equal(contact.profileUrl, "https://profiles.example.com/in/jane-doe");
   assert.equal(contact.recommendedAction, "Social Network + Call");
   // Channel flags are read by shape: whatever recommended_<channel> carries.
@@ -209,8 +210,8 @@ test("maps a v2 account back to the row the tools return", () => {
     engagementType: "comment"
   });
   assert.deepEqual(contact.competitors, ["HubSpot"]);
-  assert.equal(contact.lastActivity, "Commented on a post by an AE at HubSpot");
-  assert.equal(contact.engagements[0].activityId, "s1");
+  assert.equal(contact.latestSignalSummary, "Commented on a post by an AE at HubSpot");
+  assert.equal(contact.signals[0].signalId, "s1");
   assert.equal(row.buyingCommittee[0].hasOwnSignal, false);
   assert.deepEqual(row.buyingCommittee[0].competitors, ["HubSpot", "G2"]);
 });
@@ -235,8 +236,8 @@ test("reads signal_recorded_date, signal_content_source_url and Signal Contact",
     ]
   }).contacts[0];
   assert.equal(read.contactType, "Engaged Contact");
-  assert.equal(read.engagements[0].postUrl, "https://example.com/content/1");
-  assert.equal(String(read.engagements[0].activityOn).slice(0, 10), "2026-10-27");
+  assert.equal(read.signals[0].postUrl, "https://example.com/content/1");
+  assert.equal(String(read.signals[0].signalDate).slice(0, 10), "2026-10-27");
 });
 
 // Letterbox returned signal_post_url / signal_collected_date / Engaged Contact
@@ -262,9 +263,9 @@ test("an old-name payload and a new-name payload map to the same row", () => {
   );
   for (const mapped of [oldNames, newNames]) {
     assert.equal(mapped.contactType, "Engaged Contact");
-    assert.equal(mapped.engagements[0].postUrl, "https://example.com/content/1");
-    assert.equal(String(mapped.engagements[0].activityOn).slice(0, 10), "2026-10-27");
-    assert.equal(mapped.engagements[0].isHistoric, true);
+    assert.equal(mapped.signals[0].postUrl, "https://example.com/content/1");
+    assert.equal(String(mapped.signals[0].signalDate).slice(0, 10), "2026-10-27");
+    assert.equal(mapped.signals[0].isHistoric, true);
   }
 });
 
@@ -293,8 +294,8 @@ test("a legacy Stale historic signal with the old date name still reads as histo
   });
   assert.equal(row.hasOnlyHistoricInitialConnections, true);
   assert.equal(row.contacts[0].isHistoricInitialConnection, true);
-  assert.equal(row.contacts[0].engagements[0].isHistoric, true);
-  assert.equal(row.contacts[0].engagements[0].activityOn, "2026-10-30");
+  assert.equal(row.contacts[0].signals[0].isHistoric, true);
+  assert.equal(row.contacts[0].signals[0].signalDate, "2026-10-30");
 });
 
 test("GET-10915: a row with only the new names reads the same as the old ones", () => {
@@ -331,8 +332,8 @@ test("GET-10915: a row with only the new names reads the same as the old ones", 
   assert.equal(row.hasOnlyHistoricInitialConnections, true);
   assert.equal(row.contacts[0].contactBucket, "potential");
   assert.equal(row.contacts[0].isHistoricInitialConnection, true);
-  assert.equal(row.contacts[0].engagements[0].isHistoric, true);
-  assert.equal(row.contacts[0].engagements[0].activityOn, "2026-10-30");
+  assert.equal(row.contacts[0].signals[0].isHistoric, true);
+  assert.equal(row.contacts[0].signals[0].signalDate, "2026-10-30");
 });
 
 test("the table read calls GET /api/v2/accounts and returns the tools' shape", async () => {
@@ -348,7 +349,7 @@ test("the table read calls GET /api/v2/accounts and returns the tools' shape", a
   assert.equal(queryOf(http.calls[0].url).get("include"), "contacts,buying_committee,contact_info");
   assert.equal(data.totalRecords, 40);
   assert.equal(data.accounts[0].companyKey, "domain:acme.com");
-  assert.equal(data.accounts[0].contacts[0].workEmail, "jane@acme.com");
+  assert.equal(data.accounts[0].contacts[0].businessEmail, "jane@acme.com");
   assert.equal(data.summary, undefined);
 });
 
@@ -497,7 +498,7 @@ test("details rebuild outreach, opportunities, signals and job postings", async 
   assert.deepEqual(details.crmOutreach.signalCounts, { outboundEmails: 2 });
   assert.equal(details.attributionVerdict, "direct_reply");
   assert.equal(details.outreachTimeline.signalAt, "2026-10-20");
-  assert.equal(details.contactActivity[0].email, "jane@acme.com");
+  assert.equal(details.contactActivity[0].businessEmail, "jane@acme.com");
   assert.equal(details.activities[0].activityDetails.attribution.label, "direct_reply");
   assert.equal(details.totalActivities, 3);
   assert.equal(details.activityLimit, 20);
@@ -505,7 +506,7 @@ test("details rebuild outreach, opportunities, signals and job postings", async 
     {
       signalType: "engagement",
       engagementType: "comment",
-      activityOn: "2026-10-28",
+      signalDate: "2026-10-28",
       isHistoric: false
     }
   ]);
@@ -605,14 +606,14 @@ test("a row still carrying a pre-GET-10857 Stale reads its historic signals as h
   assert.equal("isStale" in row, false);
   assert.equal(row.hasOnlyHistoricInitialConnections, true);
   assert.equal(row.contacts[0].isHistoricInitialConnection, true);
-  assert.equal(row.contacts[0].engagements[0].isHistoric, true);
-  assert.equal(row.contacts[0].engagements[0].activityOn, "2026-10-30");
+  assert.equal(row.contacts[0].signals[0].isHistoric, true);
+  assert.equal(row.contacts[0].signals[0].signalDate, "2026-10-30");
 
   // A dated signal on the same account is not historic.
   const dated = fromCompetitorApiV2Account({ ...V2_ACCOUNT, account_signal_freshness: "Stale" });
   assert.equal(dated.hasOnlyHistoricInitialConnections, false);
   assert.equal(dated.contacts[0].isHistoricInitialConnection, false);
-  assert.equal(dated.contacts[0].engagements[0].isHistoric, false);
+  assert.equal(dated.contacts[0].signals[0].isHistoric, false);
 });
 
 // The published v2 Contact catalog's field names (the network's own name
@@ -751,4 +752,34 @@ test("viewed_ads false is not a filter, and a row without ads reads as not viewe
   assert.equal(row.viewedAds, false);
   assert.equal(row.adsLastShownAt, null);
   assert.equal(row.adImpressions, 0);
+});
+
+// Business contact details only: a consumer mailbox is a personal address and
+// never comes back as a business email, and no personal-email field exists.
+test("returns business email only, never a consumer mailbox", () => {
+  assert.equal(businessEmailOf("jane@acme.com"), "jane@acme.com");
+  assert.equal(businessEmailOf("jane@gmail.com"), "");
+  assert.equal(businessEmailOf("Jane@Hotmail.co.uk"), "");
+  assert.equal(businessEmailOf("jane@proton.me"), "");
+  assert.equal(businessEmailOf(""), "");
+  assert.equal(businessEmailOf(undefined), "");
+  const row = fromCompetitorApiV2Account({
+    company_name: "Acme",
+    company_domain: "acme.com",
+    contacts: [
+      {
+        contact_name: "Jane Doe",
+        contact_type: "Signal Contact",
+        contact_work_email: "jane.doe@gmail.com",
+        contact_phone_number: "+1 555 0100",
+        signals: []
+      }
+    ]
+  });
+  const [contact] = row.contacts;
+  assert.equal(contact.businessEmail, "");
+  assert.equal(contact.businessPhone, "+1 555 0100");
+  for (const key of Object.keys(contact)) {
+    assert.doesNotMatch(key, /personal|^phone$|^engagements$|^workEmail$/);
+  }
 });
