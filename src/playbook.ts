@@ -7,6 +7,21 @@ export const LETTERDROP_ORCHESTRATION_RESOURCE_NAME =
 export const LETTERDROP_ORCHESTRATION_RESOURCE_URI =
   "letterdrop://guides/orchestration-playbook";
 
+// The data is for exactly these four jobs. The same wording is on
+// docs.letterdrop.com/what-to-do and in the public API spec, so change them
+// together. Sent as the server's `instructions` too, which clients read at
+// initialize even when they never open the playbook.
+export const WHAT_TO_DO_SECTION = `## What to do with Letterdrop data (read this first)
+
+Competitor-signal data is for exactly four jobs. Run them as written; do not invent other workflows, and do not build a scoring model.
+
+1. **Reach out now** to High, Medium and Low priority prospects: \`get_competitor_monitoring_table\` with \`preset: "sell_now"\`, \`sort_field: "priority"\`. Contact Strong fit people first, on the channels \`recommendedChannels\` marks true.
+2. **Market to** Nurture priority prospects (ads and automated campaigns, not 1:1 outreach): \`preset: "advertising_list"\`, \`priority: ["nurture"]\`.
+3. **Alert the AE** on open deals where the buyer is also talking to a competitor: \`preset: "competitive_deals"\`. Tell \`dealOwnerEmail\` which competitor and who at the buyer; do not contact the buyer.
+4. **Alert the CSM** on customers with competitor activity: \`outreach_status: ["existing_customer"]\`. Tell \`accountOwnerEmail\`; never send a customer prospecting outreach.
+
+Priority is the ranking. It already accounts for the signals, how many people are involved, recency, the cycle stage and CRM history, and sorting by priority orders each tier by Letterdrop's own confidence. Do not re-weight it, multiply it, or add points for stage, contact count or signal type. Stage explains why an account is flagged; it is not a ranking input. Customers and accounts with an open deal never go into an outreach or marketing list. If a result looks wrong, report it rather than working around it with rules of your own. Guide: https://docs.letterdrop.com/what-to-do`;
+
 const COMPETITOR_MONITORING_SECTION = `## Competitor monitoring and budgeted outreach
 
 - Use \`get_competitor_monitoring_table\` when the user asks who to contact from competitor signals, what outreach is recommended, or for a table, CSV, spreadsheet, export, or report of those recommendations.
@@ -29,6 +44,7 @@ export const LETTERDROP_ORCHESTRATION_PLAYBOOK = [
 Use this playbook when answering questions about which accounts are in a competitor's sales cycle, who at those accounts is involved, and what the CRM says about them.
 
 This connector reads. It cannot contact anyone on the workspace's behalf and it cannot create or run outreach sequences. When a user asks for those, say so plainly and hand back the recommendation instead of attempting it. The two things it writes are the buyer-filter definition and which of the user's workspaces it reads.`,
+  WHAT_TO_DO_SECTION,
   `## Core rules
 
 1. Start from the table. \`get_competitor_monitoring_table\` answers almost every question at the account grain; reach for \`get_competitor_monitoring_account_details\` only once you have a company to drill into.
