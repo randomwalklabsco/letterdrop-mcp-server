@@ -15,6 +15,7 @@ import type {
   KnowledgeBaseBuyerFiltersResponse,
   KnowledgeBaseCompanyFilterGroup
 } from "../types/index.js";
+import { KNOWLEDGE_BASE_COMPANY_SIZES } from "../tools/knowledge-base-buyer-filters-update.js";
 
 type Option = string | { name?: string; value?: string; code?: string };
 
@@ -87,9 +88,11 @@ export function toBuyerFiltersV2Body(
   const body: BuyerFiltersV2 = {};
   const company = params.companyFilters;
   if (company) {
-    // "All sizes" is no size filter, which v2 writes as an empty list.
+    // "All sizes" goes as every size, the way the Knowledge Base editor
+    // stores it: letterbox then sets its All sizes flag itself. An empty list
+    // filters the same but shows in the editor as All sizes unticked.
     if (company.isAllCompanySizeChecked === true) {
-      body.company_sizes = [];
+      body.company_sizes = [...KNOWLEDGE_BASE_COMPANY_SIZES];
     } else if (Array.isArray(company.companySize)) {
       body.company_sizes = optionNames(company.companySize);
     }

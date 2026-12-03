@@ -86,12 +86,23 @@ test("the tools' groups map to the v2 body, sending only what was given", () => 
   );
 });
 
-test("all sizes is an empty size list, and overrides any sizes sent", () => {
+test("all sizes is every size, as the editor stores it, and overrides any sizes sent", () => {
   assert.deepEqual(
     toBuyerFiltersV2Body({
       companyFilters: { companySize: ["11-50"], isAllCompanySizeChecked: true }
     }),
-    { company_sizes: [] }
+    {
+      company_sizes: [
+        "1-10",
+        "11-50",
+        "51-200",
+        "201-500",
+        "501-1000",
+        "1001-5000",
+        "5001-10000",
+        "10001+"
+      ]
+    }
   );
   assert.deepEqual(toBuyerFiltersV2Body({ companyFilters: {} }), {});
 });
