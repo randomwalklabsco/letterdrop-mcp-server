@@ -21,6 +21,7 @@ const EXPECTED_TOOL_NAMES = [
   "get_competitor_monitoring_account_details",
   "get_knowledge_base_buyer_filters",
   "update_knowledge_base_buyer_filters",
+  "get_knowledge_base_company_context",
   "list_workspaces",
   "set_active_workspace",
   "get_outreach_instructions"
@@ -28,8 +29,8 @@ const EXPECTED_TOOL_NAMES = [
 
 const namesOf = (toolList) => toolList.map((tool) => tool.name);
 
-test("the server offers exactly the seven listed tools", () => {
-  // An eighth appearing here is a change to what the listing says the connector
+test("the server offers exactly the eight listed tools", () => {
+  // A ninth appearing here is a change to what the listing says the connector
   // does, so it should fail this test before it reaches a reviewer.
   assert.deepEqual(namesOf(tools), EXPECTED_TOOL_NAMES);
 });
