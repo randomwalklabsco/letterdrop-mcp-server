@@ -15,10 +15,10 @@ export const WHAT_TO_DO_SECTION = `## What to do with Letterdrop data (read this
 
 Competitor-signal data is for exactly four jobs. Run them as written; do not invent other workflows, and do not build a scoring model.
 
-1. **Reach out now** to High, Medium and Low priority prospects: \`get_competitor_monitoring_table\` with \`preset: "sell_now"\`, \`sort_field: "priority"\`. Contact Strong fit people first, on the channels \`recommendedChannels\` marks true.
+1. **Reach out now** to High, Medium and Low priority prospects: \`get_competitor_monitoring_table\` with \`preset: "sell_now"\`, \`sort_field: "priority"\`. Contact people with \`contactBucket: "strong"\` (Strong fit) first, then \`"potential"\`; never \`"weak"\` (Do not contact). Use the channels \`recommendedChannels\` marks true.
 2. **Market to** Nurture priority prospects (ads and automated campaigns, not 1:1 outreach): \`preset: "advertising_list"\`, \`priority: ["nurture"]\`.
 3. **Alert the AE** on open deals where the buyer is also talking to a competitor: \`preset: "competitive_deals"\`. Tell \`dealOwnerEmail\` which competitor and who at the buyer; do not contact the buyer.
-4. **Alert the CSM** on customers with competitor activity: \`outreach_status: ["existing_customer"]\`. Tell \`accountOwnerEmail\`; never send a customer prospecting outreach.
+4. **Alert the CSM** on customers with competitor activity: \`preset: "customers_at_risk"\`. Tell \`accountOwnerEmail\`; never send a customer prospecting outreach. The preset leaves out customers who signed in the last 90 days on purpose: their signals are usually their own evaluation before they bought.
 
 Priority is the ranking. It already accounts for the signals, how many people are involved, recency, the cycle stage and CRM history, and sorting by priority orders each tier by Letterdrop's own confidence. Do not re-weight it, multiply it, or add points for stage, contact count or signal type. Stage explains why an account is flagged; it is not a ranking input. Customers and accounts with an open deal never go into an outreach or marketing list. If a result looks wrong, report it rather than working around it with rules of your own. Guide: https://docs.letterdrop.com/what-to-do
 

@@ -84,7 +84,7 @@ export const STAGES_DESCRIPTION =
   "Optional: filter by sales-cycle stage: Letterdrop's guess at where the company sits in the competitor's cycle, inferred from observed activity rather than read from the competitor's CRM. Accepted values: aware_of_competitor, previously_aware_of_competitor, prospecting, early_stage, late_stage, current_customer. previously_aware_of_competitor only means the signal happened at some unknown point in the past, so it is not an in-market or active-cycle stage";
 
 export const PRIORITY_DESCRIPTION =
-  "Optional: filter by priority bucket, the same three buckets as the Competitor Monitoring dashboard. Accepted values: high and medium (reach out now), nurture (marketing / automated campaigns, not 1:1 outreach). Low is not a value here; it also gets outreach now, so for the reach-out list use preset sell_now, which holds High, Medium and Low. Use priority as the ranking as it is: do not re-weight it or combine it with stage into a score of your own";
+  "Optional: filter by priority. Rows carry one of four values: high, medium, low (all three: reach out now) and nurture (marketing / automated campaigns, not 1:1 outreach). Accepted filter values: high, medium and nurture. low is not a filter value; reach it through preset sell_now, which holds High, Medium and Low. Use priority as the ranking as it is: do not re-weight it or combine it with stage into a score of your own";
 
 // The API's prebuilt lists, passed straight through. The first four are the
 // four jobs the data is for (see WHAT_TO_DO_SECTION in the playbook); the rest
@@ -100,7 +100,7 @@ export const COMPETITOR_MONITORING_PRESETS = [
 ] as const;
 
 export const PRESET_DESCRIPTION =
-  "Optional: a prebuilt list. sell_now = High, Medium and Low priority prospects to reach out to now (no customers, no open deal). advertising_list with priority nurture = Nurture prospects to market to. competitive_deals = open new-business deals where the buyer is also talking to a competitor; alert the deal owner (dealOwnerEmail), do not contact the buyer. customers_at_risk = customers who signed over 90 days ago now showing competitor signals; alert the account owner (the CSM). pilot_list, capacity_outbound_list and marketing are the table's other views. Combines with every other filter";
+  "Optional: a prebuilt list. sell_now = High, Medium and Low priority prospects to reach out to now (no customers, no open deal). advertising_list with priority nurture = Nurture prospects to market to. competitive_deals = open new-business deals where the buyer is also talking to a competitor; alert the deal owner (dealOwnerEmail), do not contact the buyer. customers_at_risk = customers who signed over 90 days ago now showing competitor signals; this is the CSM alert list: alert the account owner (accountOwnerEmail). It leaves out customers who signed in the last 90 days on purpose, since their signals are usually their own pre-purchase evaluation. pilot_list, capacity_outbound_list and marketing are the table's other views. Combines with every other filter";
 
 export const DEAL_STATUS_DESCRIPTION =
   'Optional: filter by CRM deal status / stage label. Use "__no_opportunity__" for accounts with no CRM opportunity at all';
