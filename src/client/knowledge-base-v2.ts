@@ -1,5 +1,5 @@
 /**
- * GET-10974: the Knowledge Base tools on the published API v2
+ * The Knowledge Base tools on the published API v2
  * (/api/v2/buyer-filters, /api/v2/company-context) instead of the v1
  * /knowledge-base/* routes.
  *

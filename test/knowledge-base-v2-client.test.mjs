@@ -1,9 +1,10 @@
-// GET-10974: the buyer filter tools read and write API v2. These pin the
+// The buyer filter tools read and write API v2. These pin the
 // translation both ways and the HTTP calls the client makes.
 import assert from "node:assert/strict";
 import test from "node:test";
 
 import { LetterboxClient } from "../dist/client/letterbox-client.js";
+import { fakeLetterbox } from "./fake-letterbox.mjs";
 import {
   fromBuyerFiltersV2,
   toBuyerFiltersV2Body
@@ -39,18 +40,13 @@ const V2_FILTERS = {
 };
 
 function stubClient(responses) {
-  const calls = [];
-  const client = new LetterboxClient({ apiUrl: "http://letterbox.invalid" });
-  const respond = (method) => async (url, body) => {
-    calls.push({ method, url, body });
-    return { data: { data: responses[`${method} ${url}`], meta: {} } };
-  };
-  client.client = {
-    get: respond("get"),
-    put: respond("put"),
-    post: respond("post")
-  };
-  return { client, calls };
+  const routes = Object.fromEntries(
+    Object.entries(responses).map(([route, data]) => [
+      route,
+      { data, meta: {} }
+    ])
+  );
+  return fakeLetterbox(routes);
 }
 
 test("the tools' groups map to the v2 body, sending only what was given", () => {
@@ -138,8 +134,8 @@ test("the read-back round-trips into the same v2 body", () => {
 
 test("the client reads and writes buyer filters on /api/v2/buyer-filters", async () => {
   const { client, calls } = stubClient({
-    "get /api/v2/buyer-filters": V2_FILTERS,
-    "put /api/v2/buyer-filters": V2_FILTERS
+    "GET /api/v2/buyer-filters": V2_FILTERS,
+    "PUT /api/v2/buyer-filters": V2_FILTERS
   });
   const read = await client.getKnowledgeBaseBuyerFilters();
   assert.deepEqual(read.companyFilters.companySize, ["201-500"]);
@@ -148,23 +144,23 @@ test("the client reads and writes buyer filters on /api/v2/buyer-filters", async
     activeIndividualFilterTab: "belowTheLine"
   });
   assert.deepEqual(written.decisionMakers.jobTitle, ["VP Sales"]);
-  assert.deepEqual(calls[1], {
-    method: "put",
-    url: "/api/v2/buyer-filters",
-    body: { decision_makers: { contact_job_titles: ["VP Sales"] } }
+  assert.equal(calls[1].method, "PUT");
+  assert.equal(calls[1].path, "/api/v2/buyer-filters");
+  assert.deepEqual(calls[1].body, {
+    decision_makers: { contact_job_titles: ["VP Sales"] }
   });
 });
 
 test("an update with only the old tab setting saves nothing and reads back", async () => {
   const { client, calls } = stubClient({
-    "get /api/v2/buyer-filters": V2_FILTERS
+    "GET /api/v2/buyer-filters": V2_FILTERS
   });
   const result = await client.updateKnowledgeBaseBuyerFilters({
     activeIndividualFilterTab: "belowTheLine"
   });
   assert.deepEqual(
-    calls.map((call) => `${call.method} ${call.url}`),
-    ["get /api/v2/buyer-filters"]
+    calls.map((call) => `${call.method} ${call.path}`),
+    ["GET /api/v2/buyer-filters"]
   );
   assert.deepEqual(result.decisionMakers.jobTitle, ["VP Sales"]);
 });
@@ -222,7 +218,7 @@ test("an update that maps to no list fails instead of reporting success", async 
     }
   ]) {
     const { client, calls } = stubClient({
-      "get /api/v2/buyer-filters": V2_FILTERS
+      "GET /api/v2/buyer-filters": V2_FILTERS
     });
     await assert.rejects(
       client.updateKnowledgeBaseBuyerFilters(params),

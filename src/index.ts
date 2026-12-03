@@ -7,6 +7,10 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema
+} from "@modelcontextprotocol/sdk/types.js";
 import express from "express";
 import type { Request, Response } from "express";
 import {
@@ -30,6 +34,7 @@ import {
   SERVER_NAME,
   mcpResourcePath
 } from "./catalog.js";
+import { toToolErrorResult, toToolSuccessResult } from "./tool-result.js";
 import "dotenv/config";
 
 // Environment configuration (Cloud Run sets PORT; fall back to MCP_SERVER_PORT or 3002)
@@ -147,10 +152,10 @@ const SHUTDOWN_DRAIN_MS = 8000;
 
 const ORCHESTRATION_PROMPT_TITLE = "Letterdrop Orchestration Playbook";
 const ORCHESTRATION_PROMPT_DESCRIPTION =
-  "Guidance for answering competitor sales-cycle questions with the Letterdrop competitor monitoring tools.";
+  "Guidance for answering competitor sales-cycle questions with the Letterdrop competitor signals tools.";
 const ORCHESTRATION_RESOURCE_TITLE = "Letterdrop Orchestration Guide";
 const ORCHESTRATION_RESOURCE_DESCRIPTION =
-  "How to read the competitor monitoring table, drill into accounts, and work with buyer filters.";
+  "Which Letterdrop tool answers which question: prioritizing and researching accounts, what changed, ROI, target accounts, the Knowledge Base and workspaces.";
 
 function getOrchestrationPromptResult() {
   return {
@@ -164,6 +169,20 @@ function getOrchestrationPromptResult() {
         }
       }
     ]
+  };
+}
+
+/** One tool as tools/list publishes it, on every transport. */
+function toListedTool(tool: (typeof tools)[number]) {
+  return {
+    name: tool.name,
+    title: tool.title,
+    description: tool.description,
+    inputSchema: tool.inputSchema as {
+      type: "object";
+      properties?: Record<string, unknown>;
+    },
+    annotations: tool.annotations
   };
 }
 
@@ -188,7 +207,8 @@ async function executeTool(
  */
 function createServer(
   getLetterboxClient: () => LetterboxClient,
-  scope: string | null = null
+  scope: string | null = null,
+  resourceMetadataUrl = ""
 ): McpServer {
   const server = new McpServer(
     {
@@ -233,44 +253,40 @@ function createServer(
     })
   );
 
-  // Register the tools this grant is entitled to: a read-only grant is not
-  // offered the tools that write.
-  filterToolsForScope(tools, scope).forEach((tool) => {
-    server.registerTool(
-      tool.name,
-      {
-        description: tool.description,
-        inputSchema: tool.inputSchema as any,
-        title: (tool as any).title,
-        annotations: (tool as any).annotations
-      },
-      async (args: any) => {
-        try {
-          const client = getLetterboxClient();
-          const result = await executeTool(client, tool.name, args);
-          return {
-            content: [
-              {
-                type: "text" as const,
-                text: result
-              }
-            ]
-          };
-        } catch (error) {
-          const errorMessage =
-            error instanceof Error ? error.message : "Unknown error occurred";
-          return {
-            content: [
-              {
-                type: "text" as const,
-                text: `Error: ${errorMessage}`
-              }
-            ],
-            isError: true
-          };
-        }
-      }
-    );
+  // The tools this grant is entitled to: a read-only grant is not offered the
+  // tools that write. They are served by the low-level handlers rather than
+  // McpServer.registerTool, which expects zod input schemas and fails every
+  // call made with the hand-written JSON Schemas below. This way SSE publishes
+  // exactly what the streamable-HTTP tools/list does, and validates arguments
+  // the same way (executeTool).
+  const offeredTools = filterToolsForScope(tools, scope);
+  const offeredToolNames = new Set(offeredTools.map((tool) => tool.name));
+  server.server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: offeredTools.map(toListedTool)
+  }));
+  server.server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    const toolName = request.params.name;
+    if (!offeredToolNames.has(toolName)) {
+      return toToolErrorResult(
+        new Error(
+          isToolAllowedForScope(toolName, scope)
+            ? `Tool not found: ${toolName}`
+            : `This connection was granted ${scope} access. The tool "${toolName}" requires the ${MCP_SCOPE_WRITE} scope. Reconnect and grant write access to use it.`
+        ),
+        resourceMetadataUrl
+      );
+    }
+    try {
+      const client = getLetterboxClient();
+      const result = await executeTool(
+        client,
+        toolName,
+        request.params.arguments
+      );
+      return toToolSuccessResult(result);
+    } catch (error) {
+      return toToolErrorResult(error, resourceMetadataUrl);
+    }
   });
 
   return server;
@@ -384,17 +400,26 @@ async function handleStreamableHttpRequest(req: Request, res: Response) {
       return;
     }
 
+    // The path this request came in on, for a refused token's challenge.
+    const resourceMetadataUrl = protectedResourceMetadataUrl(
+      req,
+      mcpResourcePath(req.baseUrl, req.path)
+    );
     if (Array.isArray(requestBody)) {
       console.log("requestBody is array");
       const responses = await Promise.all(
         requestBody.map((request: any) =>
-          handleJsonRpcRequest(request, authHeader)
+          handleJsonRpcRequest(request, authHeader, resourceMetadataUrl)
         )
       );
       res.json(responses);
     } else {
       console.log("requestBody is not array");
-      const response = await handleJsonRpcRequest(requestBody, authHeader);
+      const response = await handleJsonRpcRequest(
+        requestBody,
+        authHeader,
+        resourceMetadataUrl
+      );
       res.json(response);
     }
   } catch (error) {
@@ -418,7 +443,8 @@ async function handleStreamableHttpRequest(req: Request, res: Response) {
  */
 async function handleJsonRpcRequest(
   request: any,
-  authHeader?: string
+  authHeader?: string,
+  resourceMetadataUrl = ""
 ): Promise<any> {
   if (!request || typeof request !== "object") {
     return {
@@ -476,13 +502,9 @@ async function handleJsonRpcRequest(
         const listScope = await resolveTokenScope(
           extractAccessToken(authHeader)
         );
-        const toolList = filterToolsForScope(tools, listScope).map((tool) => ({
-          name: tool.name,
-          title: (tool as any).title,
-          description: tool.description,
-          inputSchema: tool.inputSchema,
-          annotations: (tool as any).annotations
-        }));
+        const toolList = filterToolsForScope(tools, listScope).map(
+          toListedTool
+        );
 
         return {
           jsonrpc: "2.0",
@@ -636,28 +658,14 @@ async function handleJsonRpcRequest(
         const letterboxClient = createLetterboxClientForRequest(accessToken);
         try {
           const result = await executeTool(letterboxClient, name, args);
-          return {
-            jsonrpc: "2.0",
-            id,
-            result: {
-              content: [
-                {
-                  type: "text",
-                  text: result
-                }
-              ]
-            }
-          };
+          return { jsonrpc: "2.0", id, result: toToolSuccessResult(result) };
         } catch (error) {
-          const errorMessage =
-            error instanceof Error ? error.message : "Unknown error occurred";
+          // A failed call is a result the model can read, not a protocol
+          // error; a refused token also carries the reconnect challenge.
           return {
             jsonrpc: "2.0",
             id,
-            error: {
-              code: -32603,
-              message: `Tool execution error: ${errorMessage}`
-            }
+            result: toToolErrorResult(error, resourceMetadataUrl)
           };
         }
       }
@@ -713,7 +721,11 @@ async function handleSseRequest(req: Request, res: Response) {
     const sessionScope = await resolveTokenScope(
       extractAccessToken(sessionAuth[sessionId])
     );
-    const server = createServer(getLetterboxClient, sessionScope);
+    const server = createServer(
+      getLetterboxClient,
+      sessionScope,
+      protectedResourceMetadataUrl(req, mcpResourcePath(req.baseUrl, req.path))
+    );
     servers[sessionId] = server;
 
     transport.onclose = () => {
@@ -825,6 +837,19 @@ async function startServer() {
     next();
   });
 
+  // OpenAI Apps domain verification: the token from the platform's app
+  // settings, served verbatim. Unset means this deployment is not verifying.
+  app.get("/.well-known/openai-apps-challenge", (_req, res) => {
+    const challengeToken = (
+      process.env.OPENAI_APPS_CHALLENGE_TOKEN || ""
+    ).trim();
+    if (!challengeToken) {
+      res.status(404).type("text/plain").send("Not found");
+      return;
+    }
+    res.status(200).type("text/plain").send(challengeToken);
+  });
+
   // Health check endpoint (must return 200 for Cloud Run to consider the container healthy)
   app.get("/health", (_req, res) => {
     res.json({
@@ -849,7 +874,9 @@ async function startServer() {
         "client_secret_post"
       ],
       code_challenge_methods_supported: ["S256"],
-      scopes_supported: ["mcp.read", "mcp.write"]
+      scopes_supported: ["mcp.read", "mcp.write"],
+      // RFC 9207: the authorization response carries `iss`.
+      authorization_response_iss_parameter_supported: true
     });
   });
 
@@ -868,7 +895,9 @@ async function startServer() {
         "client_secret_post"
       ],
       code_challenge_methods_supported: ["S256"],
-      scopes_supported: ["mcp.read", "mcp.write"]
+      scopes_supported: ["mcp.read", "mcp.write"],
+      // RFC 9207: the authorization response carries `iss`.
+      authorization_response_iss_parameter_supported: true
     });
   });
 

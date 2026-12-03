@@ -32,7 +32,9 @@ export async function handleListWorkspaces(
     return `Workspaces you can see:\n\n${lines.join("\n")}\n\nUse set_active_workspace with a workspace id to switch which workspace subsequent tools read.`;
   } catch (error) {
     if (error instanceof Error) {
-      throw new Error(`Failed to list workspaces: ${error.message}`);
+      throw new Error(`Failed to list workspaces: ${error.message}`, {
+        cause: error
+      });
     }
     throw error;
   }

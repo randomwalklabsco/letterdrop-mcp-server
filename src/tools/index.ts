@@ -1,18 +1,75 @@
 /**
  * Tool Registry
- * Exports all available MCP tools
+ *
+ * The catalog is the published Letterdrop API v2: every tool reads or writes
+ * through `/api/v2/*` and nothing else.
  */
 
 import {
-  competitorMonitoringTableTool,
-  handleCompetitorMonitoringTable,
-  CompetitorMonitoringTableSchema
-} from "./competitor-monitoring-table.js";
+  describeFieldsTool,
+  handleDescribeFields,
+  DescribeFieldsSchema
+} from "./competitor-describe-fields.js";
 import {
-  competitorMonitoringAccountDetailsTool,
-  handleCompetitorMonitoringAccountDetails,
-  CompetitorMonitoringAccountDetailsSchema
-} from "./competitor-monitoring-account-details.js";
+  findAccountsTool,
+  handleFindAccounts,
+  FindAccountsSchema
+} from "./competitor-find-accounts.js";
+import {
+  prioritizeAccountsTool,
+  handlePrioritizeAccounts,
+  PrioritizeAccountsSchema
+} from "./competitor-prioritize-accounts.js";
+import {
+  getAccountBriefTool,
+  handleGetAccountBrief,
+  GetAccountBriefSchema
+} from "./competitor-get-account-brief.js";
+import {
+  whatsChangedTool,
+  handleWhatsChanged,
+  WhatsChangedSchema
+} from "./competitor-whats-changed.js";
+import {
+  getRoiReportTool,
+  handleGetRoiReport,
+  GetRoiReportSchema
+} from "./competitor-get-roi-report.js";
+import {
+  exportAudienceTool,
+  handleExportAudience,
+  ExportAudienceSchema
+} from "./competitor-export-audience.js";
+import {
+  updateAccountTool,
+  handleUpdateAccount,
+  UpdateAccountSchema
+} from "./competitor-update-account.js";
+import {
+  targetAccountsListTool,
+  handleTargetAccountsList,
+  TargetAccountsListSchema
+} from "./target-accounts-list.js";
+import {
+  targetAccountsAddTool,
+  handleTargetAccountsAdd,
+  TargetAccountsAddSchema
+} from "./target-accounts-add.js";
+import {
+  targetAccountsRemoveTool,
+  handleTargetAccountsRemove,
+  TargetAccountsRemoveSchema
+} from "./target-accounts-remove.js";
+import {
+  targetAccountJobChangesTool,
+  handleTargetAccountJobChanges,
+  TargetAccountJobChangesSchema
+} from "./target-account-job-changes.js";
+import {
+  trackedCompetitorsListTool,
+  handleTrackedCompetitorsList,
+  TrackedCompetitorsListSchema
+} from "./tracked-competitors-list.js";
 import {
   getKnowledgeBaseBuyerFiltersTool,
   handleGetKnowledgeBaseBuyerFilters,
@@ -23,6 +80,16 @@ import {
   handleUpdateKnowledgeBaseBuyerFilters,
   UpdateKnowledgeBaseBuyerFiltersSchema
 } from "./knowledge-base-buyer-filters-update.js";
+import {
+  getKnowledgeBaseCompanyContextTool,
+  handleGetKnowledgeBaseCompanyContext,
+  GetKnowledgeBaseCompanyContextSchema
+} from "./knowledge-base-company-context-get.js";
+import {
+  updateKnowledgeBaseCompanyContextTool,
+  handleUpdateKnowledgeBaseCompanyContext,
+  UpdateKnowledgeBaseCompanyContextSchema
+} from "./knowledge-base-company-context-update.js";
 import {
   listWorkspacesTool,
   handleListWorkspaces,
@@ -41,9 +108,18 @@ import {
  * restrictive by default rather than permissive.
  */
 export const readOnlyToolNames = new Set<string>([
-  "get_competitor_monitoring_table",
-  "get_competitor_monitoring_account_details",
+  "describe_fields",
+  "find_accounts",
+  "prioritize_accounts",
+  "get_account_brief",
+  "whats_changed",
+  "get_roi_report",
+  "export_audience",
+  "list_target_accounts",
+  "get_target_account_job_changes",
+  "list_tracked_competitors",
   "get_knowledge_base_buyer_filters",
+  "get_knowledge_base_company_context",
   "list_workspaces"
 ]);
 
@@ -52,10 +128,23 @@ export const readOnlyToolNames = new Set<string>([
  * for connector directory listings, so these are written rather than derived.
  */
 const toolTitles: Record<string, string> = {
-  get_competitor_monitoring_table: "Get Competitor Monitoring Table",
-  get_competitor_monitoring_account_details: "Get Competitor Account Details",
+  describe_fields: "Describe Fields",
+  find_accounts: "Find Accounts",
+  prioritize_accounts: "Prioritize Accounts",
+  get_account_brief: "Get Account Brief",
+  whats_changed: "What's Changed",
+  get_roi_report: "Get ROI Report",
+  export_audience: "Export Audience",
+  update_account: "Update Account",
+  list_target_accounts: "List Target Accounts",
+  add_target_accounts: "Add Target Accounts",
+  remove_target_accounts: "Remove Target Accounts",
+  get_target_account_job_changes: "Get Target Account Job Changes",
+  list_tracked_competitors: "List Tracked Competitors",
   get_knowledge_base_buyer_filters: "Get Buyer Filters",
   update_knowledge_base_buyer_filters: "Update Buyer Filters",
+  get_knowledge_base_company_context: "Get Company Context",
+  update_knowledge_base_company_context: "Update Company Context",
   list_workspaces: "List Workspaces",
   set_active_workspace: "Set Active Workspace"
 };
@@ -66,19 +155,44 @@ const toolTitles: Record<string, string> = {
  * `destructiveHint` decides whether a client prompts before every call, so it
  * has to mean what it says.
  */
-const destructiveToolNames = new Set<string>([
+export const destructiveToolNames = new Set<string>([
   // Replaces the stored filters rather than merging into them.
-  "update_knowledge_base_buyer_filters"
+  "update_knowledge_base_buyer_filters",
+  // Replaces the stored text.
+  "update_knowledge_base_company_context",
+  // Deletes target accounts.
+  "remove_target_accounts"
 ]);
+
+/**
+ * Writes that can be repeated with the same arguments to no further effect.
+ * Every read is idempotent; a write not listed here is not.
+ *
+ * - The two Knowledge Base updates and the workspace switch set a value.
+ * - update_account sets the account's claim, dismissal or confirmation.
+ * - add_target_accounts updates an account that is already there instead of
+ *   adding it twice; remove_target_accounts ignores one that is not.
+ */
+const idempotentWriteToolNames = new Set<string>([
+  "update_knowledge_base_buyer_filters",
+  "update_knowledge_base_company_context",
+  "set_active_workspace",
+  "update_account",
+  "add_target_accounts",
+  "remove_target_accounts"
+]);
+
+export interface ToolAnnotations {
+  title: string;
+  readOnlyHint: boolean;
+  destructiveHint: boolean;
+  idempotentHint: boolean;
+  openWorldHint: boolean;
+}
 
 function withSafetyAnnotations<
   T extends { name: string; annotations?: Record<string, unknown> }
->(
-  tool: T
-): T & {
-  title: string;
-  annotations: { readOnlyHint: boolean; destructiveHint: boolean };
-} {
+>(tool: T): T & { title: string; annotations: ToolAnnotations } {
   const title = toolTitles[tool.name];
   if (!title) {
     throw new Error(
@@ -87,7 +201,8 @@ function withSafetyAnnotations<
   }
 
   const readOnly = readOnlyToolNames.has(tool.name);
-  if (readOnly && destructiveToolNames.has(tool.name)) {
+  const destructive = destructiveToolNames.has(tool.name);
+  if (readOnly && destructive) {
     throw new Error(
       `[mcp-tools] "${tool.name}" is classified both read-only and destructive.`
     );
@@ -104,16 +219,33 @@ function withSafetyAnnotations<
       // the one that has to be there.
       title,
       readOnlyHint: readOnly,
-      destructiveHint: destructiveToolNames.has(tool.name)
+      destructiveHint: destructive,
+      idempotentHint: readOnly || idempotentWriteToolNames.has(tool.name),
+      // Every tool acts only on the caller's own Letterdrop workspace, a
+      // bounded private domain; none reaches the open web.
+      openWorldHint: false
     }
   };
 }
 
 const baseTools = [
-  competitorMonitoringTableTool,
-  competitorMonitoringAccountDetailsTool,
+  describeFieldsTool,
+  findAccountsTool,
+  prioritizeAccountsTool,
+  getAccountBriefTool,
+  whatsChangedTool,
+  getRoiReportTool,
+  exportAudienceTool,
+  updateAccountTool,
+  targetAccountsListTool,
+  targetAccountsAddTool,
+  targetAccountsRemoveTool,
+  targetAccountJobChangesTool,
+  trackedCompetitorsListTool,
   getKnowledgeBaseBuyerFiltersTool,
   updateKnowledgeBaseBuyerFiltersTool,
+  getKnowledgeBaseCompanyContextTool,
+  updateKnowledgeBaseCompanyContextTool,
   listWorkspacesTool,
   setActiveWorkspaceTool
 ];
@@ -123,22 +255,48 @@ export const tools = baseTools.map((tool) => withSafetyAnnotations(tool));
 
 // Export all tool handlers
 export const toolHandlers = {
-  get_competitor_monitoring_table: handleCompetitorMonitoringTable,
-  get_competitor_monitoring_account_details:
-    handleCompetitorMonitoringAccountDetails,
+  describe_fields: handleDescribeFields,
+  find_accounts: handleFindAccounts,
+  prioritize_accounts: handlePrioritizeAccounts,
+  get_account_brief: handleGetAccountBrief,
+  whats_changed: handleWhatsChanged,
+  get_roi_report: handleGetRoiReport,
+  export_audience: handleExportAudience,
+  update_account: handleUpdateAccount,
+  list_target_accounts: handleTargetAccountsList,
+  add_target_accounts: handleTargetAccountsAdd,
+  remove_target_accounts: handleTargetAccountsRemove,
+  get_target_account_job_changes: handleTargetAccountJobChanges,
+  list_tracked_competitors: handleTrackedCompetitorsList,
   get_knowledge_base_buyer_filters: handleGetKnowledgeBaseBuyerFilters,
   update_knowledge_base_buyer_filters: handleUpdateKnowledgeBaseBuyerFilters,
+  get_knowledge_base_company_context: handleGetKnowledgeBaseCompanyContext,
+  update_knowledge_base_company_context:
+    handleUpdateKnowledgeBaseCompanyContext,
   list_workspaces: handleListWorkspaces,
   set_active_workspace: handleSetActiveWorkspace
 };
 
 // Export all schemas
 export const toolSchemas = {
-  get_competitor_monitoring_table: CompetitorMonitoringTableSchema,
-  get_competitor_monitoring_account_details:
-    CompetitorMonitoringAccountDetailsSchema,
+  describe_fields: DescribeFieldsSchema,
+  find_accounts: FindAccountsSchema,
+  prioritize_accounts: PrioritizeAccountsSchema,
+  get_account_brief: GetAccountBriefSchema,
+  whats_changed: WhatsChangedSchema,
+  get_roi_report: GetRoiReportSchema,
+  export_audience: ExportAudienceSchema,
+  update_account: UpdateAccountSchema,
+  list_target_accounts: TargetAccountsListSchema,
+  add_target_accounts: TargetAccountsAddSchema,
+  remove_target_accounts: TargetAccountsRemoveSchema,
+  get_target_account_job_changes: TargetAccountJobChangesSchema,
+  list_tracked_competitors: TrackedCompetitorsListSchema,
   get_knowledge_base_buyer_filters: GetKnowledgeBaseBuyerFiltersSchema,
   update_knowledge_base_buyer_filters: UpdateKnowledgeBaseBuyerFiltersSchema,
+  get_knowledge_base_company_context: GetKnowledgeBaseCompanyContextSchema,
+  update_knowledge_base_company_context:
+    UpdateKnowledgeBaseCompanyContextSchema,
   list_workspaces: ListWorkspacesSchema,
   set_active_workspace: SetActiveWorkspaceSchema
 };

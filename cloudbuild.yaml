@@ -3,9 +3,13 @@
 # For repo triggers, set substitution _IMAGE_TAG=$COMMIT_SHA to tag by commit.
 # _MCP_PUBLIC_URL must be set to the public origin this service is served on
 # (e.g. https://mcp.example.com); it is published in the OAuth metadata.
+# _OPENAI_APPS_CHALLENGE_TOKEN is the domain-verification token from the OpenAI
+# Apps platform, served at /.well-known/openai-apps-challenge. Leave it empty
+# when the deployment is not being verified (the endpoint then answers 404).
 substitutions:
   _IMAGE_TAG: "latest"
   _MCP_PUBLIC_URL: ""
+  _OPENAI_APPS_CHALLENGE_TOKEN: ""
 
 steps:
   # Build the Docker image
@@ -59,7 +63,7 @@ steps:
       # MCP_PUBLIC_URL pins the origin this server publishes in its OAuth
       # metadata. Without it the origin is derived from X-Forwarded-Host,
       # which `trust proxy` makes caller-controlled.
-      - "NODE_ENV=production,MCP_SERVER_PORT=3000,MCP_PUBLIC_URL=${_MCP_PUBLIC_URL}"
+      - "NODE_ENV=production,MCP_SERVER_PORT=3000,MCP_PUBLIC_URL=${_MCP_PUBLIC_URL},OPENAI_APPS_CHALLENGE_TOKEN=${_OPENAI_APPS_CHALLENGE_TOKEN}"
 
 images:
   - "gcr.io/$PROJECT_ID/letterdrop-mcp-server:${_IMAGE_TAG}"

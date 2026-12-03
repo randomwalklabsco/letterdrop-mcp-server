@@ -1,9 +1,10 @@
 /**
  * Server identity and OAuth resource paths.
  *
- * This server offers one fixed catalog — the competitor monitoring table, its
- * per-account drill-down, the buyer-filter definition, and the workspace list
- * and switch.
+ * This server offers one fixed catalog, the published Letterdrop API v2: the
+ * competitor accounts tools (prioritize, find, brief, what changed, ROI,
+ * export, claim/dismiss), target accounts and their job changes, tracked
+ * competitors, the Knowledge Base, and the workspace list and switch.
  * Nothing on it can contact anyone on a customer's behalf, or arm a sequence
  * that would.
  */
