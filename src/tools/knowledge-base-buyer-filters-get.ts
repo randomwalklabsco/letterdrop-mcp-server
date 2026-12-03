@@ -18,10 +18,10 @@ export async function handleGetKnowledgeBaseBuyerFilters(
       {
         success: true,
         message: "Knowledge base buyer filters fetched successfully.",
-        activeTab: data.activeIndividualFilterTab,
         companyFilters: data.companyFilters,
         decisionMakers: data.decisionMakers,
-        individualContributors: data.individualContributors
+        individualContributors: data.individualContributors,
+        fullBuyingCommittee: data.fullBuyingCommittee
       },
       null,
       2
@@ -39,7 +39,7 @@ export async function handleGetKnowledgeBaseBuyerFilters(
 export const getKnowledgeBaseBuyerFiltersTool = {
   name: "get_knowledge_base_buyer_filters",
   description:
-    "Fetch the current knowledge-base buyer filters for decision makers and individual contributors.",
+    'Fetch the current knowledge-base buyer filters: company size, industries and HQ locations, plus the keywords in job title, excluded keywords, seniorities and locations for the Decision Makers, End Users (individualContributors) and Full Buying Committee tabs (the committee uses the Decision Makers seniorities). Values are plain strings: company sizes, industry and seniority names, and countries as ISO 3166-1 alpha-2 codes, so a list can be edited and sent back to update_knowledge_base_buyer_filters as it is. An empty list means no restriction, and so does a company-size list with every size ("all sizes").',
   inputSchema: {
     type: "object",
     properties: {},

@@ -31,7 +31,9 @@ export interface KnowledgeBaseBuyerFiltersResponse {
   companyFilters: KnowledgeBaseCompanyFilterGroup;
   decisionMakers: KnowledgeBaseBuyerFilterGroup;
   individualContributors: KnowledgeBaseBuyerFilterGroup;
-  activeIndividualFilterTab: "aboveTheLine" | "belowTheLine" | string;
+  fullBuyingCommittee?: KnowledgeBaseBuyerFilterGroup;
+  // v1 only; API v2 (GET-10974) has no editor tab state.
+  activeIndividualFilterTab?: "aboveTheLine" | "belowTheLine" | string;
   buyerFilters?: Record<string, unknown>;
 }
 

@@ -13,7 +13,8 @@ import {
   LETTERDROP_ORCHESTRATION_PLAYBOOK,
   LETTERDROP_ORCHESTRATION_PROMPT_NAME,
   LETTERDROP_ORCHESTRATION_RESOURCE_NAME,
-  LETTERDROP_ORCHESTRATION_RESOURCE_URI
+  LETTERDROP_ORCHESTRATION_RESOURCE_URI,
+  WHAT_TO_DO_SECTION
 } from "./playbook.js";
 import { LetterboxClient } from "./client/letterbox-client.js";
 import { tools, toolHandlers, toolSchemas } from "./tools/index.js";
@@ -199,7 +200,8 @@ function createServer(
         prompts: {},
         resources: {},
         tools: {}
-      }
+      },
+      instructions: WHAT_TO_DO_SECTION
     }
   );
 
@@ -462,7 +464,8 @@ async function handleJsonRpcRequest(
             serverInfo: {
               name: SERVER_NAME,
               version: SERVER_VERSION
-            }
+            },
+            instructions: WHAT_TO_DO_SECTION
           }
         };
       }

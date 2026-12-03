@@ -84,7 +84,23 @@ export const STAGES_DESCRIPTION =
   "Optional: filter by sales-cycle stage: Letterdrop's guess at where the company sits in the competitor's cycle, inferred from observed activity rather than read from the competitor's CRM. Accepted values: aware_of_competitor, previously_aware_of_competitor, prospecting, early_stage, late_stage, current_customer. previously_aware_of_competitor only means the signal happened at some unknown point in the past, so it is not an in-market or active-cycle stage";
 
 export const PRIORITY_DESCRIPTION =
-  "Optional: filter by priority bucket, the same three buckets as the Competitor Monitoring dashboard. Accepted values: high (reach out now), medium (reach out if the team has capacity), nurture (marketing / automated campaigns). There is no low. Sell Now on the dashboard is high + medium";
+  "Optional: filter by priority. Rows carry one of four values: high, medium, low (all three: reach out now) and nurture (marketing / automated campaigns, not 1:1 outreach). Accepted filter values: high, medium and nurture. low is not a filter value; reach it through preset sell_now, which holds High, Medium and Low. Use priority as the ranking as it is: do not re-weight it or combine it with stage into a score of your own";
+
+// The API's prebuilt lists, passed straight through. The first four are the
+// four jobs the data is for (see WHAT_TO_DO_SECTION in the playbook); the rest
+// are the table's other views.
+export const COMPETITOR_MONITORING_PRESETS = [
+  "sell_now",
+  "advertising_list",
+  "competitive_deals",
+  "customers_at_risk",
+  "pilot_list",
+  "capacity_outbound_list",
+  "marketing"
+] as const;
+
+export const PRESET_DESCRIPTION =
+  "Optional: a prebuilt list. sell_now = High, Medium and Low priority prospects to reach out to now (no customers, no open deal). advertising_list with priority nurture = Nurture prospects to market to. competitive_deals = open new-business deals where the buyer is also talking to a competitor; alert the deal owner (dealOwnerEmail), do not contact the buyer. customers_at_risk = customers with a closed-won deal signed over 90 days ago, now showing competitor signals; narrower than the CSM alert job, which uses outreach_status existing_customer and so also covers customers known only from the CRM customer field. pilot_list, capacity_outbound_list and marketing are the table's other views. Combines with every other filter";
 
 export const DEAL_STATUS_DESCRIPTION =
   'Optional: filter by CRM deal status / stage label. Use "__no_opportunity__" for accounts with no CRM opportunity at all';
@@ -126,7 +142,7 @@ export const GUESSED_STAGE_NOTE =
  * <date>"); a tool result has nothing but field names, so it has to be said.
  */
 export const HISTORIC_CONNECTION_NOTE =
-  "PAST vs NEW records — read this before drawing any conclusion about recency. A contact with isHistoricInitialConnection: true (or an account with hasOnlyHistoricInitialConnections: true) PREDATES tracking: the relationship already existed, and the workspace's first import recorded it. Never count it as new activity, as a recent signal, as evidence of a live cycle, or as a reason the account is in market now. Its activity timestamps (lastEngaged, firstEngaged, connectionTimestamp) are deliberately null because nothing was observed; collectedDate is only when the import recorded the record, so never present collectedDate as an activity date. Rows with isHistoricInitialConnection: false are observed signals, and there collectedDate matches lastEngaged.";
+  "PAST vs NEW records — read this before drawing any conclusion about recency. A contact with isHistoricInitialConnection: true (or an account with hasOnlyHistoricInitialConnections: true) PREDATES tracking: the relationship already existed, and the workspace's first import recorded it. Never count it as new activity, as a recent signal, as evidence of a live cycle, or as a reason the account is in market now. Its activity timestamps (lastEngaged, firstEngaged, connectionTimestamp) are deliberately null because nothing was observed; collectedDate is only when the import recorded the record, so never present collectedDate as an activity date. Rows with isHistoricInitialConnection: false are observed signals, and there collectedDate matches lastEngaged. This governs how you describe the account, not whether you work it: its priority still stands, so do not drop it or move it down in outreach for lack of a dated signal.";
 
 /**
  * The signal-owner-vs-committee caveat, the second thing a reader of
@@ -244,6 +260,11 @@ export const COMPETITOR_MONITORING_FILTER_JSON_SCHEMA = {
     items: { type: "string", enum: [...COMPETITOR_MONITORING_PRIORITIES] },
     description: PRIORITY_DESCRIPTION
   },
+  preset: {
+    type: "string",
+    enum: [...COMPETITOR_MONITORING_PRESETS],
+    description: PRESET_DESCRIPTION
+  },
   deal_status: {
     type: "array",
     items: { type: "string" },
@@ -336,6 +357,7 @@ export interface CompetitorMonitoringFilterArgs {
   stages?: readonly string[];
   priority?: readonly string[];
   confidence?: string;
+  preset?: string;
   deal_status?: string[];
   account_owner?: string[];
   account_owner_email?: string[];
@@ -371,6 +393,7 @@ export function buildCompetitorMonitoringFilters(
       : args.confidence
         ? { priority: args.confidence }
         : {}),
+    ...(args.preset ? { preset: args.preset } : {}),
     ...(args.deal_status?.length ? { deal_status: args.deal_status } : {}),
     ...(args.account_owner?.length
       ? { account_owner: args.account_owner }

@@ -348,3 +348,21 @@ test("publishes only the neutral job-posting source values", () => {
   );
   assert.equal(normalized.jobPostings[2].title, "Upstream-named posting");
 });
+
+// The four jobs are presets on the API; the table passes the preset through.
+test("passes a preset through and rejects an unknown one", async () => {
+  const { client, calls } = createClient({
+    totalRecords: 0,
+    limit: 25,
+    offset: 0,
+    accounts: []
+  });
+
+  await handleCompetitorMonitoringTable(client, { preset: "competitive_deals" });
+
+  assert.equal(calls[0].filters.preset, "competitive_deals");
+  assert.equal(
+    toolSchemas.get_competitor_monitoring_table.safeParse({ preset: "advertising" }).success,
+    false
+  );
+});
