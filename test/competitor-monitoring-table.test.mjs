@@ -150,7 +150,7 @@ test("documents the current weekly budget semantics for recommended outreach", (
   );
   assert.match(
     LETTERDROP_ORCHESTRATION_PLAYBOOK,
-    /`workEmail`, `personalEmails` and `phone`/
+    /`businessEmail` and `businessPhone`/
   );
 });
 
@@ -272,15 +272,15 @@ test("points the details tool at the gated verdict, not the stored one", async (
   assert.match(description, /is gated, not unscored/);
 });
 
-// GET-10596 — the rows carry the lead's own email and phone. Both tools have to
+// The rows carry the lead's business email and phone. Both tools have to
 // say so, or a caller goes off to enrich someone Letterdrop already found, and
 // has to keep them apart from the two other "email" fields on the same row.
-test("tells callers the lead's email and phone are on every person", () => {
+test("tells callers the lead's business email and phone are on every person", () => {
   for (const tool of [
     competitorMonitoringTableTool,
     competitorMonitoringAccountDetailsTool
   ]) {
-    assert.match(tool.description, /`workEmail`, `personalEmails`/);
+    assert.match(tool.description, /`businessEmail` and `businessPhone`/);
     assert.match(tool.description, /instead of enriching the person again/);
     assert.match(tool.description, /nothing has been found yet/);
   }

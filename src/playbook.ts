@@ -29,7 +29,7 @@ const COMPETITOR_MONITORING_SECTION = `## Competitor monitoring and budgeted out
 - Use \`get_competitor_monitoring_table\` when the user asks who to contact from competitor signals, what outreach is recommended, or for a table, CSV, spreadsheet, export, or report of those recommendations.
 - Keep both \`contacts\` and \`buyingCommittee\` in the response. Each person can carry a \`recommendedAction\` allocated by the workspace's current weekly email, social-network, and call capacity plan.
 - Read \`recommendedChannels.socialNetwork\`, \`.email\`, and \`.call\` for machine-readable channel flags. Do not parse the action label when the booleans are available.
-- Those flags are channels, not addresses. The person's own contact details are \`workEmail\`, \`personalEmails\` and \`phone\`, which this workspace has already enriched; use them rather than enriching the person again, and read a blank as not found yet, not as having none.
+- Those flags are channels, not addresses. The person's business contact details are \`businessEmail\` and \`businessPhone\`, which this workspace has already found; use them rather than enriching the person again, and read a blank as not found yet, not as having none.
 - A blank \`recommendedAction\` means the current plan allocated no action to that contact or no current plan is available. Do not invent a recommendation, and do not treat the blank as evidence that the person is unreachable or unqualified.`;
 
 /**
@@ -58,7 +58,7 @@ This connector reads. It cannot contact anyone on the workspace's behalf and it 
 - To retrieve the whole table, follow \`pagination.nextOffset\` until \`pagination.hasMore\` is false. Do not guess offsets and do not stop at the first page because it looked complete.
 - \`coverage\` reports which contact groups the response actually carries. Check it before concluding that an account has no buying committee.
 - Narrow with \`filters\` and \`search_term\` rather than by fetching everything and discarding rows — the filters run server-side, across every page, and your pagination does not.
-- \`sort_field\` accepts \`priority\`, \`lastEngaged\` and \`dealDateCreated\`. Any other value is ignored rather than refused, so the result comes back in the default order.
+- \`sort_field\` accepts \`priority\`, \`latestSignalDate\` and \`dealDateCreated\`. Any other value is ignored rather than refused, so the result comes back in the default order.
 - Call \`filter_options\` before offering a user a filter value you have not seen in the data. It lists the deal statuses, deal owners and tracked competitors this workspace actually has.`,
   `## Drilling into one account
 
