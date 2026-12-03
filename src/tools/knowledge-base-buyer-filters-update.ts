@@ -21,10 +21,11 @@ const NamedOptionSchema = z.object({
 
 const MixedNamedOptionSchema = z.union([z.string().min(1), NamedOptionSchema]);
 
-// A size the model writes itself must be one of the options. A size sent as
-// an object is accepted as read from get_knowledge_base_buyer_filters (which
-// returns {name, value}), so reading the list and sending it back with one
-// addition works; letterbox validates those, accepting what is already stored.
+// A size the model writes itself must be one of the options.
+// get_knowledge_base_buyer_filters returns plain strings, so reading the list
+// and sending it back with one addition works. A {name, value} object is still
+// accepted for older callers; letterbox validates it, accepting what is
+// already stored.
 const CompanySizeOptionSchema = z.union([
   z.enum(KNOWLEDGE_BASE_COMPANY_SIZES),
   z.object({
@@ -33,7 +34,7 @@ const CompanySizeOptionSchema = z.union([
   })
 ]);
 
-const COMPANY_SIZE_DESCRIPTION = `Company sizes (employee-count ranges): ${KNOWLEDGE_BASE_COMPANY_SIZES.join(", ")}. Entries read back from get_knowledge_base_buyer_filters as {name, value} objects can be sent back as they are.`;
+const COMPANY_SIZE_DESCRIPTION = `Company sizes (employee-count ranges): ${KNOWLEDGE_BASE_COMPANY_SIZES.join(", ")}. The sizes get_knowledge_base_buyer_filters returns can be sent back as they are.`;
 
 const FULL_BUYING_COMMITTEE_DESCRIPTION =
   "Full Buying Committee tab. Send it only when the user is editing the committee: it is generated in the background, and a committee sent here is kept as the user's edit from then on, so sending back a stale copy can overwrite a newer generated one.";
@@ -53,12 +54,23 @@ const BuyerFilterGroupSchema = z.object({
   seniorities: z
     .array(MixedNamedOptionSchema)
     .optional()
-    .describe("Seniority filters as strings or {name, value} objects"),
+    .describe(
+      "Seniority levels: Individual Contributor, Manager, Director, Vice President, CXO or Owner / Partner"
+    ),
   locations: z
     .array(MixedNamedOptionSchema)
     .optional()
     .describe(LOCATION_DESCRIPTION)
 });
+
+const COMMITTEE_SENIORITIES_MESSAGE =
+  "The Full Buying Committee has no seniorities of its own: it uses the Decision Makers seniorities. Send them in decision_makers.seniorities instead.";
+
+// The committee takes no seniorities: reject them instead of dropping them.
+const CommitteeFilterGroupSchema = BuyerFilterGroupSchema.refine(
+  (group) => group.seniorities === undefined,
+  { message: COMMITTEE_SENIORITIES_MESSAGE, path: ["seniorities"] }
+);
 
 const CompanyFilterGroupSchema = z.object({
   company_sizes: z
@@ -93,7 +105,7 @@ export const UpdateKnowledgeBaseBuyerFiltersSchema = z
     ),
     individual_contributors:
       BuyerFilterGroupSchema.optional().describe("End Users tab"),
-    full_buying_committee: BuyerFilterGroupSchema.optional().describe(
+    full_buying_committee: CommitteeFilterGroupSchema.optional().describe(
       FULL_BUYING_COMMITTEE_DESCRIPTION
     ),
     active_tab: z
@@ -222,7 +234,10 @@ const namedOptionJsonSchema = (valueKey: "value" | "code") => ({
   ]
 });
 
-const buyerFilterGroupJsonSchema = (description: string) => ({
+const buyerFilterGroupJsonSchema = (
+  description: string,
+  { seniorities = true }: { seniorities?: boolean } = {}
+) => ({
   type: "object",
   description,
   properties: {
@@ -236,10 +251,16 @@ const buyerFilterGroupJsonSchema = (description: string) => ({
       description: "Keywords in job title to exclude",
       items: { type: "string" }
     },
-    seniorities: {
-      type: "array",
-      items: namedOptionJsonSchema("value")
-    },
+    ...(seniorities
+      ? {
+          seniorities: {
+            type: "array",
+            description:
+              "Seniority levels: Individual Contributor, Manager, Director, Vice President, CXO or Owner / Partner",
+            items: namedOptionJsonSchema("value")
+          }
+        }
+      : {}),
     locations: {
       type: "array",
       description: LOCATION_DESCRIPTION,
@@ -297,7 +318,8 @@ export const updateKnowledgeBaseBuyerFiltersTool = {
       decision_makers: buyerFilterGroupJsonSchema("Decision Makers tab"),
       individual_contributors: buyerFilterGroupJsonSchema("End Users tab"),
       full_buying_committee: buyerFilterGroupJsonSchema(
-        FULL_BUYING_COMMITTEE_DESCRIPTION
+        `${FULL_BUYING_COMMITTEE_DESCRIPTION} ${COMMITTEE_SENIORITIES_MESSAGE}`,
+        { seniorities: false }
       ),
       active_tab: {
         type: "string",

@@ -8,6 +8,10 @@ import {
   fromBuyerFiltersV2,
   toBuyerFiltersV2Body
 } from "../dist/client/knowledge-base-v2.js";
+import {
+  UpdateKnowledgeBaseBuyerFiltersSchema,
+  updateKnowledgeBaseBuyerFiltersTool
+} from "../dist/tools/knowledge-base-buyer-filters-update.js";
 
 const V2_FILTERS = {
   company_sizes: ["201-500"],
@@ -175,4 +179,44 @@ test("a v2 invalid_values error reaches the tool as its message", () => {
       ),
     /company_sizes \(huge\)/
   );
+});
+
+test("committee seniorities are rejected at the tool, not dropped", () => {
+  const parsed = UpdateKnowledgeBaseBuyerFiltersSchema.safeParse({
+    full_buying_committee: { job_titles: ["CFO"], seniorities: ["CXO"] }
+  });
+  assert.equal(parsed.success, false);
+  assert.match(parsed.error.issues[0].message, /decision_makers\.seniorities/);
+  assert.equal(
+    "seniorities" in
+      updateKnowledgeBaseBuyerFiltersTool.inputSchema.properties
+        .full_buying_committee.properties,
+    false
+  );
+  assert.equal(
+    "seniorities" in
+      updateKnowledgeBaseBuyerFiltersTool.inputSchema.properties.decision_makers
+        .properties,
+    true
+  );
+});
+
+test("an update that maps to no list fails instead of reporting success", async () => {
+  for (const params of [
+    { companyFilters: { isAllCompanySizeChecked: false } },
+    { fullBuyingCommittee: { seniorities: ["CXO"] } },
+    {
+      companyFilters: { isAllCompanySizeChecked: false },
+      activeIndividualFilterTab: "belowTheLine"
+    }
+  ]) {
+    const { client, calls } = stubClient({
+      "get /api/v2/buyer-filters": V2_FILTERS
+    });
+    await assert.rejects(
+      client.updateKnowledgeBaseBuyerFilters(params),
+      /Nothing to save/
+    );
+    assert.deepEqual(calls, []);
+  }
 });

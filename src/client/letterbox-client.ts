@@ -377,9 +377,22 @@ export class LetterboxClient {
   }): Promise<KnowledgeBaseBuyerFiltersResponse> {
     try {
       const body = toBuyerFiltersV2Body(params);
-      // Only the deprecated tab was sent: nothing to save, so read back.
       if (!Object.keys(body).length) {
-        return await this.getKnowledgeBaseBuyerFilters();
+        const onlyTabSent = !(
+          params.companyFilters ||
+          params.decisionMakers ||
+          params.individualContributors ||
+          params.fullBuyingCommittee
+        );
+        // Only the deprecated tab was sent: nothing to save, so read back.
+        if (onlyTabSent) {
+          return await this.getKnowledgeBaseBuyerFilters();
+        }
+        // Anything else that maps to no list would report success for a
+        // change that was never made.
+        throw new Error(
+          "Nothing to save: no buyer filter list was given. To turn All sizes off, send company_sizes with the sizes to keep; the Full Buying Committee uses the Decision Makers seniorities."
+        );
       }
       const response = await this.client.put<LetterboxResponse<BuyerFiltersV2>>(
         "/api/v2/buyer-filters",
