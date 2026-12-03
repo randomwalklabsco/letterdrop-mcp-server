@@ -38,11 +38,6 @@ import {
   handleSetActiveWorkspace,
   SetActiveWorkspaceSchema
 } from "./set-active-workspace.js";
-import {
-  getOutreachInstructionsTool,
-  handleGetOutreachInstructions,
-  GetOutreachInstructionsSchema
-} from "./outreach-instructions.js";
 
 /**
  * Tools that only read. Two things key off this set: the safety annotations
@@ -55,8 +50,7 @@ export const readOnlyToolNames = new Set<string>([
   "get_competitor_monitoring_account_details",
   "get_knowledge_base_buyer_filters",
   "get_knowledge_base_company_context",
-  "list_workspaces",
-  "get_outreach_instructions"
+  "list_workspaces"
 ]);
 
 /**
@@ -70,8 +64,7 @@ const toolTitles: Record<string, string> = {
   update_knowledge_base_buyer_filters: "Update Buyer Filters",
   get_knowledge_base_company_context: "Get Company Context",
   list_workspaces: "List Workspaces",
-  set_active_workspace: "Set Active Workspace",
-  get_outreach_instructions: "Get Outreach Instructions"
+  set_active_workspace: "Set Active Workspace"
 };
 
 /**
@@ -130,8 +123,7 @@ const baseTools = [
   updateKnowledgeBaseBuyerFiltersTool,
   getKnowledgeBaseCompanyContextTool,
   listWorkspacesTool,
-  setActiveWorkspaceTool,
-  getOutreachInstructionsTool
+  setActiveWorkspaceTool
 ];
 
 // Export all tool definitions
@@ -146,8 +138,7 @@ export const toolHandlers = {
   update_knowledge_base_buyer_filters: handleUpdateKnowledgeBaseBuyerFilters,
   get_knowledge_base_company_context: handleGetKnowledgeBaseCompanyContext,
   list_workspaces: handleListWorkspaces,
-  set_active_workspace: handleSetActiveWorkspace,
-  get_outreach_instructions: handleGetOutreachInstructions
+  set_active_workspace: handleSetActiveWorkspace
 };
 
 // Export all schemas
@@ -159,6 +150,5 @@ export const toolSchemas = {
   update_knowledge_base_buyer_filters: UpdateKnowledgeBaseBuyerFiltersSchema,
   get_knowledge_base_company_context: GetKnowledgeBaseCompanyContextSchema,
   list_workspaces: ListWorkspacesSchema,
-  set_active_workspace: SetActiveWorkspaceSchema,
-  get_outreach_instructions: GetOutreachInstructionsSchema
+  set_active_workspace: SetActiveWorkspaceSchema
 };

@@ -26,7 +26,6 @@ import {
 import {
   MCP_RESOURCE_PATHS,
   SCOPES_SUPPORTED,
-  SERVER_INSTRUCTIONS,
   SERVER_NAME,
   mcpResourcePath
 } from "./catalog.js";
@@ -200,8 +199,7 @@ function createServer(
         prompts: {},
         resources: {},
         tools: {}
-      },
-      instructions: SERVER_INSTRUCTIONS
+      }
     }
   );
 
@@ -464,8 +462,7 @@ async function handleJsonRpcRequest(
             serverInfo: {
               name: SERVER_NAME,
               version: SERVER_VERSION
-            },
-            instructions: SERVER_INSTRUCTIONS
+            }
           }
         };
       }
