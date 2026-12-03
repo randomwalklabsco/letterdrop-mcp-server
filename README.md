@@ -1,18 +1,34 @@
 # letterdrop-mcp-server
 
-A [Model Context Protocol](https://modelcontextprotocol.io) server for Letterdrop **competitor monitoring**. It lets an AI assistant find the accounts that are in a competitor's sales cycle, see who at those accounts is involved, and check what the CRM says about them.
+A [Model Context Protocol](https://modelcontextprotocol.io) server for Letterdrop **competitor signals**. It lets an AI assistant find the accounts that are in a competitor's sales cycle, decide who to reach today and why, see what changed, report what Letterdrop is worth, and keep the workspace's target accounts and Knowledge Base up to date.
+
+Every tool is a thin layer over the published [Letterdrop API v2](https://docs.letterdrop.com) (`/api/v2/*`): the server calls nothing else.
 
 ## Tools
 
-| Tool                                        | Access | What it does                                                                                                                                                                                                                                   |
-| ------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get_competitor_monitoring_table`           | read   | The full competitor monitoring table, one row per company: the contacts the signals came from, buying committee, recommended outreach, CRM deal fields, custom columns. Supports search, filters, sorting and pagination.                      |
-| `get_competitor_monitoring_account_details` | read   | Everything known about one company: CRM outreach rollup, activity timeline, competitor signals, opportunities and the buying committee.                                                                                                        |
-| `get_knowledge_base_buyer_filters`          | read   | The workspace's buyer definition: company size, industry and HQ-location filters, plus job-title keywords, seniorities and locations for the decision-maker, end-user and full-buying-committee tabs.                                          |
-| `update_knowledge_base_buyer_filters`       | write  | Updates that buyer definition. Each list sent replaces the stored list, and lists left out are kept. Unknown company sizes, industries, seniorities or countries are rejected. Needs the `mcp.write` scope and a member who can edit settings. |
-| `get_knowledge_base_company_context`        | read   | What the workspace's company does and who it sells to, from the Knowledge Base ("Company Details" and "Who do you sell to?").                                                                                             |
-| `list_workspaces`                           | read   | The workspaces this connector can see, with the active one flagged.                                                                                                                                                                            |
-| `set_active_workspace`                      | write  | Switches which workspace the other tools read, without reconnecting. Needs the `mcp.write` scope.                                                                                                                                              |
+| Tool                                    | Access | API v2                                                                                           | What it does                                                                                                            |
+| --------------------------------------- | ------ | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `describe_fields`                       | read   | `GET /fields`                                                                                    | Every field of an object and the values this workspace uses: competitors, stages, owners, custom CRM fields.            |
+| `find_accounts`                         | read   | `GET /accounts`, `/accounts/lookup`                                                              | Filtered search over the competitor accounts table, compact rows with `work_status`.                                    |
+| `prioritize_accounts`                   | read   | `GET /accounts`                                                                                  | Who to reach today, ranked, each with `why_now`, its triggers and up to three people; or a Nurture list or ad audience. |
+| `get_account_brief`                     | read   | `GET /accounts/{id}` and its `/outreach`, `/opportunities`, `/buying-committee`, `/job-postings` | Everything about one account: summary, dated timeline, people, outreach, opportunities and job postings.                |
+| `whats_changed`                         | read   | `GET /accounts`                                                                                  | New accounts and signals, outreach, replies, meetings, opportunities and wins/losses in a date window.                  |
+| `get_roi_report`                        | read   | `GET /analytics/*`, `/accounts`                                                                  | Sourced and influenced meetings, pipeline and wins for a period, win rate with sample sizes, and caveats.               |
+| `export_audience`                       | read   | `GET /accounts/export`                                                                           | A domain, company page or contact list as a CSV link, with a 10-row preview.                                            |
+| `update_account`                        | write  | `POST /accounts/{id}/actions`                                                                    | Claim, unclaim, dismiss, undismiss or confirm an account, in Letterdrop only (never the CRM).                           |
+| `list_target_accounts`                  | read   | `GET /target-accounts`                                                                           | The companies on the Target Accounts page.                                                                              |
+| `add_target_accounts`                   | write  | `POST /target-accounts`                                                                          | Add companies by domain; an existing account is updated, not duplicated.                                                |
+| `remove_target_accounts`                | write  | `DELETE /target-accounts`                                                                        | Remove companies by id or domain; CRM-synced accounts are skipped.                                                      |
+| `get_target_account_job_changes`        | read   | `GET /target-accounts/job-changes`                                                               | People who recently joined or were promoted at a target account.                                                        |
+| `list_tracked_competitors`              | read   | `GET /tracked-competitors`                                                                       | The competitors this workspace tracks.                                                                                  |
+| `get_knowledge_base_buyer_filters`      | read   | `GET /buyer-filters`                                                                             | The workspace's buyer definition: company filters and the decision-maker, end-user and full-buying-committee tabs.      |
+| `update_knowledge_base_buyer_filters`   | write  | `PUT /buyer-filters`                                                                             | Updates that definition; each list sent replaces the stored list, lists left out are kept.                              |
+| `get_knowledge_base_company_context`    | read   | `GET /company-context`                                                                           | What the workspace's company does and who it sells to.                                                                  |
+| `update_knowledge_base_company_context` | write  | `PUT /company-context`                                                                           | Replaces that text.                                                                                                     |
+| `list_workspaces`                       | read   | `GET /workspaces`                                                                                | The workspaces this connection can see, with the active one flagged.                                                    |
+| `set_active_workspace`                  | write  | `PUT /workspaces/active`                                                                         | Switches which workspace the other tools read, without reconnecting.                                                    |
+
+Every tool carries a `title` and the `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` annotations. `openWorldHint` is false throughout: every tool acts only on the caller's own Letterdrop workspace. `remove_target_accounts` and the two Knowledge Base updates are marked destructive, because they remove or replace stored data.
 
 The server also publishes one prompt and one resource (`letterdrop://guides/orchestration-playbook`) explaining how to use these tools together.
 
@@ -26,6 +42,7 @@ The server also publishes one prompt and one resource (`letterdrop://guides/orch
 | `GET /.well-known/oauth-protected-resource`, `.../mcp` | RFC 9728 protected-resource metadata   |
 | `GET /.well-known/oauth-authorization-server`          | RFC 8414 authorization-server metadata |
 | `GET /.well-known/openid-configuration`                | OpenID discovery                       |
+| `GET /.well-known/openai-apps-challenge`               | OpenAI Apps domain verification        |
 
 ## Data, sources and opt-out
 
@@ -83,28 +100,37 @@ collected again. Full details are in the
 
 ## Authentication
 
-Clients authenticate with OAuth 2.1 (authorization code + PKCE S256, dynamic client registration). The authorization server is the Letterdrop API. This server forwards the bearer token to the API on every tool call. An unauthenticated `tools/call` gets a `401` with a `WWW-Authenticate` header that points at the protected-resource metadata.
+Clients authenticate with OAuth 2.1 (authorization code + PKCE S256, dynamic client registration). The authorization server is the Letterdrop API. This server forwards the bearer token to the API on every tool call. An unauthenticated `tools/call` gets a `401` with a `WWW-Authenticate` header that points at the protected-resource metadata. When the API refuses a token that was sent (expired or revoked), the tool result is an error whose `_meta["mcp/www_authenticate"]` carries the same challenge with `error="invalid_token"`, so the client can reconnect.
 
 Scopes:
 
 - `mcp.read`: every read tool
-- `mcp.write`: also allows `update_knowledge_base_buyer_filters`
+- `mcp.write`: also allows the write tools (`update_account`, `add_target_accounts`, `remove_target_accounts`, `update_knowledge_base_buyer_filters`, `update_knowledge_base_company_context`, `set_active_workspace`)
 
-A read-only grant never sees the write tool in `tools/list`, and the call is refused if made anyway. The Letterdrop API also checks scope on every request, and that API check is the real authorization.
+A read-only grant never sees the write tools in `tools/list`, and a call is refused if made anyway. The Letterdrop API also checks scope on every request, and that API check is the real authorization.
+
+## ChatGPT
+
+To connect Letterdrop as a ChatGPT app or connector:
+
+- **Server URL:** `https://mcp.letterdrop.com/mcp`
+- **Authentication:** OAuth. ChatGPT registers itself through dynamic client registration and signs the user in with the authorization-code flow and PKCE (S256); nothing needs to be pasted in.
+- **Domain verification:** set `OPENAI_APPS_CHALLENGE_TOKEN` (in Cloud Build, the `_OPENAI_APPS_CHALLENGE_TOKEN` substitution) to the token the OpenAI platform gives you. The server then answers `GET /.well-known/openai-apps-challenge` with it as plain text, and with `404` while it is unset.
 
 ## Configuration
 
 Copy `.env.example` to `.env`.
 
-| Variable                   | Default                      | Description                                                                |
-| -------------------------- | ---------------------------- | -------------------------------------------------------------------------- |
-| `LETTERBOX_API_URL`        | `https://api.letterdrop.com` | Letterdrop API base URL                                                    |
-| `FRONTEND_URL`             | `https://app.letterdrop.com` | Allowed CORS origin                                                        |
-| `MCP_SERVER_PORT` / `PORT` | `3002`                       | Listen port (`PORT` wins)                                                  |
-| `MCP_PUBLIC_URL`           | derived from request         | Public origin published in OAuth metadata; set it in deployed environments |
-| `MCP_OAUTH_ISSUER`         | `LETTERBOX_API_URL`          | OAuth issuer; must match the API's issuer                                  |
-| `MCP_CORS_ORIGINS`         | –                            | Extra comma-separated CORS origins                                         |
-| `NODE_ENV`                 | –                            | `development` allows `LETTERBOX_API_KEY` in place of a bearer token        |
+| Variable                      | Default                      | Description                                                                           |
+| ----------------------------- | ---------------------------- | ------------------------------------------------------------------------------------- |
+| `LETTERBOX_API_URL`           | `https://api.letterdrop.com` | Letterdrop API base URL                                                               |
+| `FRONTEND_URL`                | `https://app.letterdrop.com` | Allowed CORS origin                                                                   |
+| `MCP_SERVER_PORT` / `PORT`    | `3002`                       | Listen port (`PORT` wins)                                                             |
+| `MCP_PUBLIC_URL`              | derived from request         | Public origin published in OAuth metadata; set it in deployed environments            |
+| `MCP_OAUTH_ISSUER`            | `LETTERBOX_API_URL`          | OAuth issuer; must match the API's issuer                                             |
+| `MCP_CORS_ORIGINS`            | –                            | Extra comma-separated CORS origins                                                    |
+| `OPENAI_APPS_CHALLENGE_TOKEN` | –                            | OpenAI Apps domain-verification token, served at `/.well-known/openai-apps-challenge` |
+| `NODE_ENV`                    | –                            | `development` allows `LETTERBOX_API_KEY` in place of a bearer token                   |
 
 ## Development
 
@@ -130,7 +156,7 @@ npx @modelcontextprotocol/inspector
 `Dockerfile` builds a production image that listens on port 3000. `cloudbuild.yaml` builds and pushes `gcr.io/$PROJECT_ID/letterdrop-mcp-server` and deploys the Cloud Run service `letterdrop-mcp-server`:
 
 ```bash
-gcloud builds submit --substitutions=_IMAGE_TAG=$(git rev-parse --short HEAD),_MCP_PUBLIC_URL=https://<public-host>
+gcloud builds submit --substitutions=_IMAGE_TAG=$(git rev-parse --short HEAD),_MCP_PUBLIC_URL=https://<public-host>,_OPENAI_APPS_CHALLENGE_TOKEN=<token>
 ```
 
 ## License
