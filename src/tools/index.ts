@@ -33,6 +33,11 @@ import {
   handleSetActiveWorkspace,
   SetActiveWorkspaceSchema
 } from "./set-active-workspace.js";
+import {
+  getOutreachInstructionsTool,
+  handleGetOutreachInstructions,
+  GetOutreachInstructionsSchema
+} from "./outreach-instructions.js";
 
 /**
  * Tools that only read. Two things key off this set: the safety annotations
@@ -44,7 +49,8 @@ export const readOnlyToolNames = new Set<string>([
   "get_competitor_monitoring_table",
   "get_competitor_monitoring_account_details",
   "get_knowledge_base_buyer_filters",
-  "list_workspaces"
+  "list_workspaces",
+  "get_outreach_instructions"
 ]);
 
 /**
@@ -57,7 +63,8 @@ const toolTitles: Record<string, string> = {
   get_knowledge_base_buyer_filters: "Get Buyer Filters",
   update_knowledge_base_buyer_filters: "Update Buyer Filters",
   list_workspaces: "List Workspaces",
-  set_active_workspace: "Set Active Workspace"
+  set_active_workspace: "Set Active Workspace",
+  get_outreach_instructions: "Get Outreach Instructions"
 };
 
 /**
@@ -115,7 +122,8 @@ const baseTools = [
   getKnowledgeBaseBuyerFiltersTool,
   updateKnowledgeBaseBuyerFiltersTool,
   listWorkspacesTool,
-  setActiveWorkspaceTool
+  setActiveWorkspaceTool,
+  getOutreachInstructionsTool
 ];
 
 // Export all tool definitions
@@ -129,7 +137,8 @@ export const toolHandlers = {
   get_knowledge_base_buyer_filters: handleGetKnowledgeBaseBuyerFilters,
   update_knowledge_base_buyer_filters: handleUpdateKnowledgeBaseBuyerFilters,
   list_workspaces: handleListWorkspaces,
-  set_active_workspace: handleSetActiveWorkspace
+  set_active_workspace: handleSetActiveWorkspace,
+  get_outreach_instructions: handleGetOutreachInstructions
 };
 
 // Export all schemas
@@ -140,5 +149,6 @@ export const toolSchemas = {
   get_knowledge_base_buyer_filters: GetKnowledgeBaseBuyerFiltersSchema,
   update_knowledge_base_buyer_filters: UpdateKnowledgeBaseBuyerFiltersSchema,
   list_workspaces: ListWorkspacesSchema,
-  set_active_workspace: SetActiveWorkspaceSchema
+  set_active_workspace: SetActiveWorkspaceSchema,
+  get_outreach_instructions: GetOutreachInstructionsSchema
 };
