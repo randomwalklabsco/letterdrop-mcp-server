@@ -33,7 +33,8 @@ export async function handleGetKnowledgeBaseCompanyContext(
   } catch (error) {
     if (error instanceof Error) {
       throw new Error(
-        `Failed to fetch knowledge base company context: ${error.message}`
+        `Failed to fetch knowledge base company context: ${error.message}`,
+        { cause: error }
       );
     }
     throw error;

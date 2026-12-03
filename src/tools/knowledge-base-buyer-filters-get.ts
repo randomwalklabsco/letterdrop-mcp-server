@@ -29,7 +29,8 @@ export async function handleGetKnowledgeBaseBuyerFilters(
   } catch (error) {
     if (error instanceof Error) {
       throw new Error(
-        `Failed to fetch knowledge base buyer filters: ${error.message}`
+        `Failed to fetch knowledge base buyer filters: ${error.message}`,
+        { cause: error }
       );
     }
     throw error;

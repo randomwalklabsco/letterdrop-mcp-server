@@ -7,7 +7,10 @@
  */
 
 import { z } from "zod";
-import type { LetterboxClient } from "../client/letterbox-client.js";
+import {
+  LetterboxApiError,
+  type LetterboxClient
+} from "../client/letterbox-client.js";
 
 export const SetActiveWorkspaceSchema = z.object({
   publication_id: z
@@ -19,6 +22,19 @@ export const SetActiveWorkspaceSchema = z.object({
 });
 
 export type SetActiveWorkspaceInput = z.infer<typeof SetActiveWorkspaceSchema>;
+
+/** What the user can do about a refused switch, in a sentence. */
+function switchFailureReason(error: Error): string {
+  if (error instanceof LetterboxApiError) {
+    if (error.status === 422 && error.code === "invalid_request") {
+      return `${error.message} This connection is not tied to a user (an API key or an older connection), so it cannot switch workspaces. Reconnect Letterdrop and try again.`;
+    }
+    if (error.status === 404 && error.code === "workspace_not_found") {
+      return `${error.message} The user has no access to that workspace; call list_workspaces for the ids this connection can use.`;
+    }
+  }
+  return error.message;
+}
 
 export async function handleSetActiveWorkspace(
   client: LetterboxClient,
@@ -34,7 +50,12 @@ export async function handleSetActiveWorkspace(
     return `Active workspace switched to ${workspace.name || "the selected workspace"} (id: \`${workspace.publicationId}\`). Subsequent tools will read this workspace.`;
   } catch (error) {
     if (error instanceof Error) {
-      throw new Error(`Failed to switch workspace: ${error.message}`);
+      throw new Error(
+        `Failed to switch workspace: ${switchFailureReason(error)}`,
+        {
+          cause: error
+        }
+      );
     }
     throw error;
   }

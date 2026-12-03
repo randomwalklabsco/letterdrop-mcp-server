@@ -12,26 +12,63 @@ import { filterToolsForScope } from "../dist/scope.js";
 import { tools, toolHandlers, toolSchemas } from "../dist/tools/index.js";
 
 /**
- * This server's listing says it reads competitor monitoring data and writes
- * only the buyer-filter definition and the active workspace. These tests are that claim, written down.
+ * This server's listing says it is the published Letterdrop API v2 as tools,
+ * and which of them write. These tests are that claim, written down.
  */
 
 const EXPECTED_TOOL_NAMES = [
-  "get_competitor_monitoring_table",
-  "get_competitor_monitoring_account_details",
+  "describe_fields",
+  "find_accounts",
+  "prioritize_accounts",
+  "get_account_brief",
+  "whats_changed",
+  "get_roi_report",
+  "export_audience",
+  "update_account",
+  "list_target_accounts",
+  "add_target_accounts",
+  "remove_target_accounts",
+  "get_target_account_job_changes",
+  "list_tracked_competitors",
   "get_knowledge_base_buyer_filters",
   "update_knowledge_base_buyer_filters",
   "get_knowledge_base_company_context",
+  "update_knowledge_base_company_context",
   "list_workspaces",
   "set_active_workspace"
 ];
 
+const WRITE_TOOL_NAMES = [
+  "update_account",
+  "add_target_accounts",
+  "remove_target_accounts",
+  "update_knowledge_base_buyer_filters",
+  "update_knowledge_base_company_context",
+  "set_active_workspace"
+];
+
+const DESTRUCTIVE_TOOL_NAMES = [
+  "remove_target_accounts",
+  "update_knowledge_base_buyer_filters",
+  "update_knowledge_base_company_context"
+];
+
 const namesOf = (toolList) => toolList.map((tool) => tool.name);
 
-test("the server offers exactly the seven listed tools", () => {
-  // An eighth appearing here is a change to what the listing says the connector
+test("the server offers exactly the listed tools", () => {
+  // A tool appearing here is a change to what the listing says the connector
   // does, so it should fail this test before it reaches a reviewer.
   assert.deepEqual(namesOf(tools), EXPECTED_TOOL_NAMES);
+});
+
+test("the retired competitor table tools are gone", () => {
+  for (const retired of [
+    "get_competitor_monitoring_table",
+    "get_competitor_monitoring_account_details"
+  ]) {
+    assert.equal(namesOf(tools).includes(retired), false, retired);
+    assert.equal(toolHandlers[retired], undefined, retired);
+  }
 });
 
 test("every tool has a handler and a schema", () => {
@@ -43,12 +80,22 @@ test("every tool has a handler and a schema", () => {
   assert.equal(Object.keys(toolSchemas).length, EXPECTED_TOOL_NAMES.length);
 });
 
-test("every tool carries the title and hints the directory requires", () => {
+test("every tool carries a title and all four hints as booleans", () => {
   for (const tool of tools) {
     assert.ok(tool.title, `${tool.name} has no title`);
     assert.equal(tool.annotations.title, tool.title);
-    assert.equal(typeof tool.annotations.readOnlyHint, "boolean");
-    assert.equal(typeof tool.annotations.destructiveHint, "boolean");
+    for (const hint of [
+      "readOnlyHint",
+      "destructiveHint",
+      "idempotentHint",
+      "openWorldHint"
+    ]) {
+      assert.equal(
+        typeof tool.annotations[hint],
+        "boolean",
+        `${tool.name} has no boolean ${hint}`
+      );
+    }
     assert.equal(
       tool.annotations.readOnlyHint && tool.annotations.destructiveHint,
       false,
@@ -57,40 +104,52 @@ test("every tool carries the title and hints the directory requires", () => {
   }
 });
 
-test("the two writes are the buyer filters and the workspace switch", () => {
-  const writes = tools.filter((tool) => !tool.annotations.readOnlyHint);
-  assert.deepEqual(namesOf(writes), [
-    "update_knowledge_base_buyer_filters",
-    "set_active_workspace"
-  ]);
+test("no tool reaches outside the caller's workspace", () => {
+  for (const tool of tools) {
+    assert.equal(tool.annotations.openWorldHint, false, tool.name);
+  }
 });
 
-test("only the buyer-filter rewrite prompts before it runs", () => {
-  // Switching workspace replaces nothing and is undone by switching back, so
-  // it must not carry the hint that makes a client confirm every call.
+test("every read is idempotent, and so is every write that repeats to no effect", () => {
+  for (const tool of tools) {
+    assert.equal(tool.annotations.idempotentHint, true, tool.name);
+  }
+});
+
+test("the writes are the account actions, target accounts, Knowledge Base and workspace switch", () => {
+  const writes = tools.filter((tool) => !tool.annotations.readOnlyHint);
+  assert.deepEqual(namesOf(writes), WRITE_TOOL_NAMES);
+});
+
+test("only the writes that replace or remove stored data prompt before they run", () => {
+  // Switching workspace, claiming an account or adding a target account
+  // replaces nothing, so they must not carry the hint that makes a client
+  // confirm every call.
   const destructive = tools.filter((tool) => tool.annotations.destructiveHint);
-  assert.deepEqual(namesOf(destructive), [
-    "update_knowledge_base_buyer_filters"
-  ]);
+  assert.deepEqual(namesOf(destructive), DESTRUCTIVE_TOOL_NAMES);
 });
 
 test("a read-only grant is offered every tool except the writes", () => {
-  // The API gates the workspace switch on mcp.write too, so offering it to a
-  // read-only grant would only hand the user a tool that is refused.
   assert.deepEqual(
     namesOf(filterToolsForScope(tools, "mcp.read")),
     EXPECTED_TOOL_NAMES.filter(
-      (toolName) =>
-        toolName !== "update_knowledge_base_buyer_filters" &&
-        toolName !== "set_active_workspace"
+      (toolName) => !WRITE_TOOL_NAMES.includes(toolName)
     )
   );
+});
+
+test("every tool's input schema is a plain JSON Schema object", () => {
+  // registerTool takes it as-is on the SSE path, and tools/list publishes it.
+  for (const tool of tools) {
+    assert.equal(tool.inputSchema.type, "object", tool.name);
+    assert.equal(typeof tool.inputSchema.properties, "object", tool.name);
+  }
 });
 
 test("the playbook names only tools this server registers", () => {
   const namedTools = new Set(
     LETTERDROP_ORCHESTRATION_PLAYBOOK.match(
-      /\b(?:get|list|update|set|create|add|remove|delete|send|estimate|activate|decide)_[a-z_]+\b/g
+      /\b(?:get|list|update|set|create|add|remove|delete|send|estimate|activate|decide|find|prioritize|describe|export|whats)_[a-z_]+\b/g
     ) || []
   );
   for (const toolName of namedTools) {
@@ -148,14 +207,39 @@ test("the playbook opens with the four jobs and forbids a home-made score", asyn
   const jobs = LETTERDROP_ORCHESTRATION_PLAYBOOK.indexOf(WHAT_TO_DO_SECTION);
   assert.ok(jobs > 0 && jobs < coreRules, "the four jobs come first");
   for (const job of [
-    /Reach out now[\s\S]*preset: "sell_now"/,
-    /Market to[\s\S]*preset: "advertising_list"[\s\S]*priority: \["nurture"\]/,
-    /Alert the AE[\s\S]*preset: "competitive_deals"[\s\S]*dealOwnerEmail/,
-    /Alert the CSM[\s\S]*outreach_status: \["existing_customer"\][\s\S]*accountOwnerEmail[\s\S]*last 90 days/,
-    /contactBucket: "strong"/,
+    /Reach out now[\s\S]*prioritize_accounts[\s\S]*preset: "sell_now"/,
+    /Market to[\s\S]*prioritize_accounts[\s\S]*goal: "nurture"/,
+    /Alert the AE[\s\S]*preset: "competitive_deals"[\s\S]*crm_latest_opp_owner_email/,
+    /Alert the CSM[\s\S]*crm_is_customer: true[\s\S]*crm_account_owner_email[\s\S]*last 90 days/,
+    /contact_fit/,
     /do not build a scoring model/,
     /Do not re-weight it/
   ]) {
     assert.match(WHAT_TO_DO_SECTION, job);
+  }
+});
+
+test("every argument the four jobs name exists on the tool they name", () => {
+  const propertiesOf = (toolName) =>
+    Object.keys(
+      tools.find((tool) => tool.name === toolName).inputSchema.properties
+    );
+  for (const argument of ["goal"]) {
+    assert.ok(propertiesOf("prioritize_accounts").includes(argument), argument);
+  }
+  for (const argument of [
+    "preset",
+    "sort",
+    "filter",
+    "fields",
+    "crm_is_customer"
+  ]) {
+    assert.ok(propertiesOf("find_accounts").includes(argument), argument);
+  }
+  // The presets the jobs name are ones find_accounts accepts.
+  const presets = tools.find((tool) => tool.name === "find_accounts")
+    .inputSchema.properties.preset.enum;
+  for (const preset of ["sell_now", "competitive_deals", "customers_at_risk"]) {
+    assert.ok(presets.includes(preset), preset);
   }
 });
