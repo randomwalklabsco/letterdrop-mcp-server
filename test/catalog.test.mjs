@@ -150,7 +150,7 @@ test("the playbook opens with the four jobs and forbids a home-made score", asyn
     /Reach out now[\s\S]*preset: "sell_now"/,
     /Market to[\s\S]*preset: "advertising_list"[\s\S]*priority: \["nurture"\]/,
     /Alert the AE[\s\S]*preset: "competitive_deals"[\s\S]*dealOwnerEmail/,
-    /Alert the CSM[\s\S]*preset: "customers_at_risk"[\s\S]*accountOwnerEmail/,
+    /Alert the CSM[\s\S]*outreach_status: \["existing_customer"\][\s\S]*accountOwnerEmail[\s\S]*last 90 days/,
     /contactBucket: "strong"/,
     /do not build a scoring model/,
     /Do not re-weight it/

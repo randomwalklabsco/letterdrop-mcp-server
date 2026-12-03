@@ -100,7 +100,7 @@ export const COMPETITOR_MONITORING_PRESETS = [
 ] as const;
 
 export const PRESET_DESCRIPTION =
-  "Optional: a prebuilt list. sell_now = High, Medium and Low priority prospects to reach out to now (no customers, no open deal). advertising_list with priority nurture = Nurture prospects to market to. competitive_deals = open new-business deals where the buyer is also talking to a competitor; alert the deal owner (dealOwnerEmail), do not contact the buyer. customers_at_risk = customers who signed over 90 days ago now showing competitor signals; this is the CSM alert list: alert the account owner (accountOwnerEmail). It leaves out customers who signed in the last 90 days on purpose, since their signals are usually their own pre-purchase evaluation. pilot_list, capacity_outbound_list and marketing are the table's other views. Combines with every other filter";
+  "Optional: a prebuilt list. sell_now = High, Medium and Low priority prospects to reach out to now (no customers, no open deal). advertising_list with priority nurture = Nurture prospects to market to. competitive_deals = open new-business deals where the buyer is also talking to a competitor; alert the deal owner (dealOwnerEmail), do not contact the buyer. customers_at_risk = customers with a closed-won deal signed over 90 days ago, now showing competitor signals; narrower than the CSM alert job, which uses outreach_status existing_customer and so also covers customers known only from the CRM customer field. pilot_list, capacity_outbound_list and marketing are the table's other views. Combines with every other filter";
 
 export const DEAL_STATUS_DESCRIPTION =
   'Optional: filter by CRM deal status / stage label. Use "__no_opportunity__" for accounts with no CRM opportunity at all';
