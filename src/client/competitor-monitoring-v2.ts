@@ -18,6 +18,10 @@ import type {
   CompetitorMonitoringAccountDetailsResponse,
   CompetitorMonitoringAccountsResponse
 } from "../types/index.js";
+import {
+  normalizeAttributionValue,
+  normalizeAttributionValues
+} from "./attribution-labels.js";
 
 type Row = Record<string, unknown>;
 export type QueryPairs = Array<[string, string]>;
@@ -65,7 +69,12 @@ const NO_OPPORTUNITY = "__no_opportunity__";
 const NO_OUTREACH = "__no_outreach__";
 
 const asList = (value: unknown): string[] =>
-  (Array.isArray(value) ? value : value === undefined || value === null ? [] : [value])
+  (Array.isArray(value)
+    ? value
+    : value === undefined || value === null
+      ? []
+      : [value]
+  )
     .map((item) => String(item))
     .filter(Boolean);
 
@@ -90,7 +99,11 @@ export function toCompetitorApiV2FilterParams(
   );
   add(
     "account_priority",
-    unique(asList(filters.priority).map((priority) => PRIORITY_LABELS[priority] || priority))
+    unique(
+      asList(filters.priority).map(
+        (priority) => PRIORITY_LABELS[priority] || priority
+      )
+    )
   );
 
   // v1 matched "no opportunity" alongside stages; v2 says it with crm_has_opp
@@ -115,14 +128,21 @@ export function toCompetitorApiV2FilterParams(
       : outreach.includes("not_existing_customer")
         ? "not_existing_customer"
         : "");
-  if (customer) add("crm_is_customer", [String(customer === "existing_customer")]);
+  if (customer)
+    add("crm_is_customer", [String(customer === "existing_customer")]);
   add(
     "outreach_status",
     outreach
-      .filter((status) => status !== "existing_customer" && status !== "not_existing_customer")
+      .filter(
+        (status) =>
+          status !== "existing_customer" && status !== "not_existing_customer"
+      )
       .map((status) => (status === NO_OUTREACH ? "not_reached_out" : status))
   );
-  add("outreach_attribution", asList(filters.attribution));
+  add(
+    "outreach_attribution",
+    normalizeAttributionValues(asList(filters.attribution))
+  );
   if (filters.existing_account) {
     add("crm_has_account", [String(filters.existing_account === "existing")]);
   }
@@ -132,9 +152,14 @@ export function toCompetitorApiV2FilterParams(
   if (filters.viewed_ads === true) {
     add("account_viewed_ads", ["true"]);
   }
-  if (filters.custom_column_values && typeof filters.custom_column_values === "object") {
-    Object.entries(filters.custom_column_values as Record<string, unknown>).forEach(
-      ([key, values]) => add(`crm_custom_fields[${key}]`, asList(values))
+  if (
+    filters.custom_column_values &&
+    typeof filters.custom_column_values === "object"
+  ) {
+    Object.entries(
+      filters.custom_column_values as Record<string, unknown>
+    ).forEach(([key, values]) =>
+      add(`crm_custom_fields[${key}]`, asList(values))
     );
   }
   add("company_size", asList(filters.company_size));
@@ -163,9 +188,12 @@ export function toCompetitorApiV2FilterParams(
 export const DEFAULT_SUMMARY_PERIOD_DAYS = 180;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const calendarDateOf = (value: unknown) => text(value).match(/^\d{4}-\d{2}-\d{2}/)?.[0] || "";
+const calendarDateOf = (value: unknown) =>
+  text(value).match(/^\d{4}-\d{2}-\d{2}/)?.[0] || "";
 const daysBefore = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00.000Z`) - days * DAY_MS).toISOString().slice(0, 10);
+  new Date(Date.parse(`${date}T00:00:00.000Z`) - days * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
 
 /**
  * The period the analytics metrics report on. The API takes explicit dates and
@@ -218,7 +246,9 @@ export function toCompetitorAnalyticsQuery(
     ...toCompetitorApiV2FilterParams(params.filters).filter(
       ([name]) => name !== "latest_signal_within_days"
     ),
-    ...(params.searchTerm ? ([["search", params.searchTerm]] as QueryPairs) : [])
+    ...(params.searchTerm
+      ? ([["search", params.searchTerm]] as QueryPairs)
+      : [])
   ];
 }
 
@@ -233,10 +263,16 @@ export interface CompetitorAccountsRequest {
   maxContactsPerAccount?: number;
 }
 
-const ACCOUNT_INCLUDES = new Set(["contacts", "buying_committee", "job_postings"]);
+const ACCOUNT_INCLUDES = new Set([
+  "contacts",
+  "buying_committee",
+  "job_postings"
+]);
 
 /** The tools' table request -> the GET /api/v2/accounts query. */
-export function toCompetitorApiV2AccountsQuery(params: CompetitorAccountsRequest): QueryPairs {
+export function toCompetitorApiV2AccountsQuery(
+  params: CompetitorAccountsRequest
+): QueryPairs {
   const pairs = toCompetitorApiV2FilterParams(params.filters);
   if (params.searchTerm) pairs.push(["search", params.searchTerm]);
   const sort = params.sortField ? SORT_FIELDS[params.sortField] : undefined;
@@ -244,17 +280,25 @@ export function toCompetitorApiV2AccountsQuery(params: CompetitorAccountsRequest
     pairs.push(["sort", sort]);
     pairs.push([
       "order",
-      String(params.sortOrder || "DESC").toUpperCase() === "ASC" ? "asc" : "desc"
+      String(params.sortOrder || "DESC").toUpperCase() === "ASC"
+        ? "asc"
+        : "desc"
     ]);
   }
   // The tools have always returned each person's enriched email / phone; v2
   // makes that opt-in, so ask for it.
-  const include = (params.include || []).filter((token) => ACCOUNT_INCLUDES.has(token));
+  const include = (params.include || []).filter((token) =>
+    ACCOUNT_INCLUDES.has(token)
+  );
   pairs.push(["include", [...include, "contact_info"].join(",")]);
   if (params.maxContactsPerAccount !== undefined) {
-    pairs.push(["max_contacts_per_account", String(params.maxContactsPerAccount)]);
+    pairs.push([
+      "max_contacts_per_account",
+      String(params.maxContactsPerAccount)
+    ]);
   }
-  if (params.limit !== undefined) pairs.push(["page_size", String(params.limit)]);
+  if (params.limit !== undefined)
+    pairs.push(["page_size", String(params.limit)]);
   if (params.offset) pairs.push(["offset", String(params.offset)]);
   return pairs;
 }
@@ -267,7 +311,10 @@ export function toQueryString(pairs: QueryPairs): string {
 
 // The dashboard cards, one v2 endpoint each, and the published name -> the
 // summary key the tools have always returned.
-export const COMPETITOR_API_V2_METRICS: Record<string, Record<string, string>> = {
+export const COMPETITOR_API_V2_METRICS: Record<
+  string,
+  Record<string, string>
+> = {
   "deals-and-meetings": {
     deals_after_signal_count: "dealsAfterSignalCount",
     deals_after_signal_pipeline: "dealsAfterSignalPipeline",
@@ -280,7 +327,8 @@ export const COMPETITOR_API_V2_METRICS: Record<string, Record<string, string>> =
   },
   // A dotted name nests: the coverage fields rebuild one object.
   "pipeline-coverage": {
-    total_open_opportunities: "competitorOpportunityCoverage.totalOpenOpportunities",
+    total_open_opportunities:
+      "competitorOpportunityCoverage.totalOpenOpportunities",
     total_accounts_with_open_opportunities:
       "competitorOpportunityCoverage.totalAccountsWithOpenOpportunities",
     opportunity_count: "competitorOpportunityCoverage.opportunityCount",
@@ -333,7 +381,9 @@ export const COMPETITOR_API_V2_METRICS: Record<string, Record<string, string>> =
 // ── Responses ────────────────────────────────────────────────────────────────
 
 export function toCamelCaseKey(key: string): string {
-  return key.replace(/_([a-z0-9])/g, (_match, letter: string) => letter.toUpperCase());
+  return key.replace(/_([a-z0-9])/g, (_match, letter: string) =>
+    letter.toUpperCase()
+  );
 }
 
 /** snake_case -> camelCase, deeply; data-keyed maps keep their keys. */
@@ -349,9 +399,11 @@ export function toCamelCaseDeep(value: unknown, keepKeys = false): unknown {
 }
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
-const dateOrNull = (value: unknown) => (typeof value === "string" && value ? value : null);
+const dateOrNull = (value: unknown) =>
+  typeof value === "string" && value ? value : null;
 // The profile handle: the /in/ path segment, "" for any other URL shape.
-const vanityFromUrl = (url: unknown) => text(url).match(/\/in\/([^/?#]+)/)?.[1] || "";
+const vanityFromUrl = (url: unknown) =>
+  text(url).match(/\/in\/([^/?#]+)/)?.[1] || "";
 
 // A contact's profile URL and its per-channel recommendation flags carry the
 // channel in their field names. They are read by shape, so this repo names
@@ -366,7 +418,11 @@ const NON_CHANNEL_RECOMMENDED_KEYS = new Set(["recommended_channels"]);
 /** The Contact keys read as its profile URL, sorted. */
 export function profileUrlKeysOf(contact: Row): string[] {
   return Object.keys(contact)
-    .filter((key) => /^contact_[a-z]+_url$/.test(key) && !NON_PROFILE_URL_KEY_PATTERN.test(key))
+    .filter(
+      (key) =>
+        /^contact_[a-z]+_url$/.test(key) &&
+        !NON_PROFILE_URL_KEY_PATTERN.test(key)
+    )
     .sort();
 }
 
@@ -424,7 +480,9 @@ const CONTACT_BUCKET_BY_FIT: Record<string, string> = {
   "Do not contact": "weak"
 };
 const contactBucketOf = (contact: Row) =>
-  CONTACT_BUCKET_BY_FIT[text(contact.contact_fit)] ?? contact.contact_bucket ?? null;
+  CONTACT_BUCKET_BY_FIT[text(contact.contact_fit)] ??
+  contact.contact_bucket ??
+  null;
 
 const BUYING_COMMITTEE_CONTACT_TYPE = "Buying Committee";
 const SIGNAL_CONTACT_TYPE = "Signal Contact";
@@ -434,15 +492,27 @@ const ENGAGED_CONTACT_TYPE = "Engaged Contact";
 // date letterbox therefore blanked.
 export function isHistoricV2Contact(contact: Row): boolean {
   if (contact.contact_type === BUYING_COMMITTEE_CONTACT_TYPE) return false;
-  if (contact.signal_is_historic === true || contact.signal_freshness === "Historic") return true;
-  const signals = Array.isArray(contact.signals) ? (contact.signals as Row[]) : [];
-  return !text(contact.contact_latest_signal_date) && signals.every(isHistoricV2Signal);
+  if (
+    contact.signal_is_historic === true ||
+    contact.signal_freshness === "Historic"
+  )
+    return true;
+  const signals = Array.isArray(contact.signals)
+    ? (contact.signals as Row[])
+    : [];
+  return (
+    !text(contact.contact_latest_signal_date) &&
+    signals.every(isHistoricV2Signal)
+  );
 }
 
 // The account flag: Historic freshness, or engaged contacts that are all
 // historic.
 function hasOnlyHistoricV2Contacts(account: Row): boolean {
-  if (account.account_signal_is_historic === true || account.account_signal_freshness === "Historic") {
+  if (
+    account.account_signal_is_historic === true ||
+    account.account_signal_freshness === "Historic"
+  ) {
     return true;
   }
   const engagedContacts = Array.isArray(account.contacts)
@@ -450,11 +520,16 @@ function hasOnlyHistoricV2Contacts(account: Row): boolean {
         (contact) => contact.contact_type !== BUYING_COMMITTEE_CONTACT_TYPE
       )
     : [];
-  return engagedContacts.length > 0 && engagedContacts.every(isHistoricV2Contact);
+  return (
+    engagedContacts.length > 0 && engagedContacts.every(isHistoricV2Contact)
+  );
 }
 
 // signal_type -> the engagedWith type / engagementType v1 reported.
-function toEngagementKind(signalType: string): { type: string; engagementType: string } {
+function toEngagementKind(signalType: string): {
+  type: string;
+  engagementType: string;
+} {
   switch (signalType) {
     case "Like":
       return { type: "engagement", engagementType: "reaction" };
@@ -475,14 +550,18 @@ function fromSignal(signal: Row): Row {
     companyName: text(signal.competitor_name),
     ...kind,
     postUrl: text(signalContentSourceUrlOf(signal)),
-    activityOn: dateOrNull(signal.signal_date) || dateOrNull(signalRecordedDateOf(signal)),
+    activityOn:
+      dateOrNull(signal.signal_date) ||
+      dateOrNull(signalRecordedDateOf(signal)),
     isHistoric: isHistoricV2Signal(signal),
     summary: text(signal.signal_summary)
   };
 }
 
 function fromContact(contact: Row, account: Row): Row {
-  const signals = Array.isArray(contact.signals) ? (contact.signals as Row[]) : [];
+  const signals = Array.isArray(contact.signals)
+    ? (contact.signals as Row[])
+    : [];
   const latest = signals[0];
   const isEngaged = contact.contact_type !== BUYING_COMMITTEE_CONTACT_TYPE;
   const profileUrl = profileUrlOf(contact);
@@ -502,7 +581,9 @@ function fromContact(contact: Row, account: Row): Row {
     recommendedChannels: recommendedChannelsOf(contact),
     // The API's "Signal Contact" is this tool's "Engaged Contact".
     contactType:
-      contact.contact_type === SIGNAL_CONTACT_TYPE ? ENGAGED_CONTACT_TYPE : text(contact.contact_type),
+      contact.contact_type === SIGNAL_CONTACT_TYPE
+        ? ENGAGED_CONTACT_TYPE
+        : text(contact.contact_type),
     hasOwnSignal: isEngaged,
     engagedWith: latest
       ? {
@@ -513,7 +594,9 @@ function fromContact(contact: Row, account: Row): Row {
         }
       : { name: "", jobTitle: "", companyName: "" },
     competitors: isEngaged
-      ? unique(signals.map((signal) => text(signal.competitor_name)).filter(Boolean))
+      ? unique(
+          signals.map((signal) => text(signal.competitor_name)).filter(Boolean)
+        )
       : splitCompetitors(account.account_competitors),
     firstEngaged: dateOrNull(contact.contact_first_signal_date),
     lastEngaged: dateOrNull(contact.contact_latest_signal_date),
@@ -572,9 +655,12 @@ export function fromCompetitorApiV2Account(account: Row): Row {
     bestFitReasoning: text(account.account_icp_fit_reason),
     viewedAds: account.account_viewed_ads === true,
     adsLastShownAt:
-      account.account_viewed_ads === true ? dateOrNull(account.account_ads_last_shown_at) : null,
+      account.account_viewed_ads === true
+        ? dateOrNull(account.account_ads_last_shown_at)
+        : null,
     adImpressions:
-      account.account_viewed_ads === true && typeof account.account_ad_impressions === "number"
+      account.account_viewed_ads === true &&
+      typeof account.account_ad_impressions === "number"
         ? account.account_ad_impressions
         : 0,
     confirmedCompetitor: text(account.account_confirmed_competitor) || null,
@@ -585,7 +671,9 @@ export function fromCompetitorApiV2Account(account: Row): Row {
     estimatedRenewalDate: dateOrNull(account.account_estimated_renewal_date),
     optimalOutreachDate: dateOrNull(account.account_optimal_outreach_date),
     evaluatingVendorsConfirmation:
-      account.account_evaluating_vendors_confirmed === true ? { confirmed: true } : null,
+      account.account_evaluating_vendors_confirmed === true
+        ? { confirmed: true }
+        : null,
     firstEngaged: dateOrNull(account.first_signal_date),
     lastEngaged: dateOrNull(account.latest_signal_date),
     signalDateApproximate: account.first_signal_date_approximate === true,
@@ -600,7 +688,8 @@ export function fromCompetitorApiV2Account(account: Row): Row {
     dealOwner: text(account.crm_latest_opp_owner_name),
     dealOwnerEmail: text(account.crm_latest_opp_owner_email),
     latestOpportunityId: text(account.crm_latest_opp_id),
-    latestOpportunityIsClosed: hasOpenOpp === true ? false : hasOpenOpp === null ? true : null,
+    latestOpportunityIsClosed:
+      hasOpenOpp === true ? false : hasOpenOpp === null ? true : null,
     dealIsRenewal: account.crm_latest_opp_is_renewal === true,
     opportunityCount: account.crm_opp_count ?? 0,
     accountOwner: text(account.crm_account_owner_name),
@@ -608,7 +697,7 @@ export function fromCompetitorApiV2Account(account: Row): Row {
     existingAccount: Boolean(account.crm_account_url),
     isExistingCustomer: account.crm_is_customer === true,
     attribution: {
-      verdict: text(account.outreach_attribution),
+      verdict: normalizeAttributionValue(text(account.outreach_attribution)),
       reasoning: text(account.outreach_attribution_reason),
       priorRecentOutreach: account.outreach_before_signal ?? null,
       leadSource: text(account.outreach_lead_source)
@@ -618,14 +707,21 @@ export function fromCompetitorApiV2Account(account: Row): Row {
     hasReply: account.outreach_any_replied === true,
     crmSummary: text(account.outreach_summary),
     lastOutreachAt: dateOrNull(account.outreach_last_date),
-    lastOutreachBeforeSignalAt: dateOrNull(account.outreach_last_before_signal_date),
-    firstOutreachAfterSignalAt: dateOrNull(account.outreach_first_after_signal_date),
+    lastOutreachBeforeSignalAt: dateOrNull(
+      account.outreach_last_before_signal_date
+    ),
+    firstOutreachAfterSignalAt: dateOrNull(
+      account.outreach_first_after_signal_date
+    ),
     meetingBookedAt: dateOrNull(account.outreach_meeting_booked_date),
     customColumnValues: account.crm_custom_fields || {},
     ...(Array.isArray(account.contacts)
       ? {
-          contactCount: account.account_contact_count ?? (account.contacts as Row[]).length,
-          contacts: (account.contacts as Row[]).map((contact) => fromContact(contact, account))
+          contactCount:
+            account.account_contact_count ?? (account.contacts as Row[]).length,
+          contacts: (account.contacts as Row[]).map((contact) =>
+            fromContact(contact, account)
+          )
         }
       : {}),
     ...(Array.isArray(account.buying_committee)
@@ -648,12 +744,15 @@ interface V2Envelope {
 }
 
 /** The analytics metrics, merged back into the summary object the tools return. */
-export function toCompetitorSummary(metrics: Record<string, V2Envelope | null>): Row {
+export function toCompetitorSummary(
+  metrics: Record<string, V2Envelope | null>
+): Row {
   const summary: Row = {};
   Object.entries(metrics).forEach(([path, envelope]) => {
     const names = COMPETITOR_API_V2_METRICS[path] || {};
     const data = envelope?.data || {};
-    if (data.period && !summary.period) summary.period = toCamelCaseDeep(data.period);
+    if (data.period && !summary.period)
+      summary.period = toCamelCaseDeep(data.period);
     Object.entries(data).forEach(([published, value]) => {
       const name = names[published];
       if (!name) return;
@@ -678,12 +777,16 @@ function fromFieldDirectory(data: Row): Row {
     const found = keys.find((entry) => entry.key === key);
     return Array.isArray(found?.values) ? (found.values as unknown[]) : [];
   };
-  const customFieldsKey = keys.find((entry) => entry.key === "crm_custom_fields");
+  const customFieldsKey = keys.find(
+    (entry) => entry.key === "crm_custom_fields"
+  );
   const customFields = Array.isArray(customFieldsKey?.custom_fields)
     ? (customFieldsKey.custom_fields as Row[])
     : [];
   return {
-    availableDealStatuses: valuesOf("crm_latest_opp_stage").map((status) => ({ status })),
+    availableDealStatuses: valuesOf("crm_latest_opp_stage").map((status) => ({
+      status
+    })),
     availableDealOwners: valuesOf("crm_account_owner_name"),
     trackedCompetitorDomains: valuesOf("account_competitors"),
     customColumnOptions: Object.fromEntries(
@@ -721,17 +824,24 @@ export function toCompetitorAccountsResponse({
   limit: number;
   offset: number;
 }): CompetitorMonitoringAccountsResponse {
-  const rows = Array.isArray(accounts.data?.accounts) ? (accounts.data?.accounts as Row[]) : [];
-  const options = filterOptions?.data ? fromFieldDirectory(filterOptions.data) : null;
+  const rows = Array.isArray(accounts.data?.accounts)
+    ? (accounts.data?.accounts as Row[])
+    : [];
+  const options = filterOptions?.data
+    ? fromFieldDirectory(filterOptions.data)
+    : null;
   const connectedCrmTypes = (options?.connectedCrmTypes || []) as string[];
   return {
     totalRecords: accounts.pagination?.total ?? 0,
     limit,
     offset,
-    accounts: rows.map(fromCompetitorApiV2Account) as CompetitorMonitoringAccountsResponse["accounts"],
+    accounts: rows.map(
+      fromCompetitorApiV2Account
+    ) as CompetitorMonitoringAccountsResponse["accounts"],
     ...(includeCustomColumns && options
       ? {
-          customColumns: options.customColumns as CompetitorMonitoringAccountsResponse["customColumns"],
+          customColumns:
+            options.customColumns as CompetitorMonitoringAccountsResponse["customColumns"],
           customColumnsUpdatedAt: null,
           connectedCrmType: connectedCrmTypes[0] || "",
           connectedCrmTypes
@@ -743,11 +853,14 @@ export function toCompetitorAccountsResponse({
           availableDealStatuses:
             options.availableDealStatuses as CompetitorMonitoringAccountsResponse["availableDealStatuses"],
           availableDealOwners: options.availableDealOwners as string[],
-          trackedCompetitorDomains: options.trackedCompetitorDomains as string[],
+          trackedCompetitorDomains:
+            options.trackedCompetitorDomains as string[],
           customColumnOptions: options.customColumnOptions
         }
       : {}),
-    ...(accounts.meta?.data_as_of ? { dataAsOf: accounts.meta.data_as_of as string } : {})
+    ...(accounts.meta?.data_as_of
+      ? { dataAsOf: accounts.meta.data_as_of as string }
+      : {})
   } as CompetitorMonitoringAccountsResponse;
 }
 
@@ -792,30 +905,36 @@ function fromOutreach(data: Row): Row {
       leadSource: { category: text(data.outreach_lead_source) },
       signalCounts: toCamelCaseDeep(data.outreach_counts || {})
     },
-    attributionVerdict: text(data.outreach_attribution),
+    attributionVerdict: normalizeAttributionValue(
+      text(data.outreach_attribution)
+    ),
     attributionVerdictReasoning: text(data.outreach_attribution_reason),
     outreachTimeline: {
       signalAt: dateOrNull(timeline.signal_date),
-      firstOutreachAfterSignalAt: dateOrNull(timeline.first_outreach_after_signal_date),
+      firstOutreachAfterSignalAt: dateOrNull(
+        timeline.first_outreach_after_signal_date
+      ),
       lastOutreachAt: dateOrNull(timeline.last_outreach_date),
       meetingBookedAt: dateOrNull(timeline.meeting_booked_date),
       opportunityCreatedAt: dateOrNull(timeline.opportunity_created_date)
     },
-    contactActivity: ((data.contact_activity || []) as Row[]).map((contact) => ({
-      name: text(contact.contact_name),
-      jobTitle: text(contact.contact_job_title),
-      email: text(contact.contact_work_email),
-      crmSource: text(contact.crm_source),
-      contacted: contact.outreach_contacted === true,
-      replied: contact.outreach_replied === true,
-      contactedByOwner: {
-        name: text(contact.outreach_contacted_by_name),
-        email: text(contact.outreach_contacted_by_email)
-      },
-      lastOutboundAt: dateOrNull(contact.outreach_last_outbound_at),
-      lastReplyAt: dateOrNull(contact.outreach_last_reply_at),
-      replyClassification: text(contact.outreach_reply_classification)
-    })),
+    contactActivity: ((data.contact_activity || []) as Row[]).map(
+      (contact) => ({
+        name: text(contact.contact_name),
+        jobTitle: text(contact.contact_job_title),
+        email: text(contact.contact_work_email),
+        crmSource: text(contact.crm_source),
+        contacted: contact.outreach_contacted === true,
+        replied: contact.outreach_replied === true,
+        contactedByOwner: {
+          name: text(contact.outreach_contacted_by_name),
+          email: text(contact.outreach_contacted_by_email)
+        },
+        lastOutboundAt: dateOrNull(contact.outreach_last_outbound_at),
+        lastReplyAt: dateOrNull(contact.outreach_last_reply_at),
+        replyClassification: text(contact.outreach_reply_classification)
+      })
+    ),
     activities: ((data.activities || []) as Row[]).map((activity) => ({
       activityType: text(activity.activity_type),
       activityAt: dateOrNull(activity.activity_at),
@@ -828,7 +947,7 @@ function fromOutreach(data: Row): Row {
       contactEmail: text(activity.contact_work_email),
       activityDetails: {
         attribution: {
-          label: text(activity.outreach_attribution),
+          label: normalizeAttributionValue(text(activity.outreach_attribution)),
           reasoning: text(activity.outreach_attribution_reason)
         }
       }
@@ -868,9 +987,14 @@ export function toCompetitorAccountDetailsResponse({
     companyKey: text(row.account_id),
     companyName: text(row.company_name),
     companyDomain: text(row.company_domain),
-    crmCompanies: row.crm_account_url ? [{ primary: true, url: text(row.crm_account_url) }] : [],
+    crmCompanies: row.crm_account_url
+      ? [{ primary: true, url: text(row.crm_account_url) }]
+      : [],
     ...(outreach?.data
-      ? { ...fromOutreach(outreach.data), ...(activityLimit ? { activityLimit } : {}) }
+      ? {
+          ...fromOutreach(outreach.data),
+          ...(activityLimit ? { activityLimit } : {})
+        }
       : {}),
     ...(signals
       ? {
@@ -880,7 +1004,8 @@ export function toCompetitorAccountDetailsResponse({
               signalType: kind.type,
               engagementType: kind.engagementType,
               activityOn:
-                dateOrNull(signal.signal_date) || dateOrNull(signalRecordedDateOf(signal)),
+                dateOrNull(signal.signal_date) ||
+                dateOrNull(signalRecordedDateOf(signal)),
               isHistoric: isHistoricV2Signal(signal)
             };
           })
@@ -888,40 +1013,46 @@ export function toCompetitorAccountDetailsResponse({
       : {}),
     ...(opportunities?.data
       ? {
-          opportunities: ((opportunities.data.opportunities || []) as Row[]).map(
-            (opportunity) => ({
-              dealId: text(opportunity.crm_opp_id),
-              name: text(opportunity.crm_opp_name),
-              stage: text(opportunity.crm_opp_stage),
-              amount: opportunity.crm_opp_amount ?? null,
-              pipeline: text(opportunity.crm_opp_pipeline),
-              createdOn: dateOrNull(opportunity.crm_opp_created_date),
-              closeOn: dateOrNull(opportunity.crm_opp_close_date),
-              isClosed: opportunity.crm_opp_is_closed ?? null,
-              attributionLabel: text(opportunity.outreach_attribution),
-              attributionReasoning: text(opportunity.outreach_attribution_reason)
-            })
-          )
+          opportunities: (
+            (opportunities.data.opportunities || []) as Row[]
+          ).map((opportunity) => ({
+            dealId: text(opportunity.crm_opp_id),
+            name: text(opportunity.crm_opp_name),
+            stage: text(opportunity.crm_opp_stage),
+            amount: opportunity.crm_opp_amount ?? null,
+            pipeline: text(opportunity.crm_opp_pipeline),
+            createdOn: dateOrNull(opportunity.crm_opp_created_date),
+            closeOn: dateOrNull(opportunity.crm_opp_close_date),
+            isClosed: opportunity.crm_opp_is_closed ?? null,
+            attributionLabel: normalizeAttributionValue(
+              text(opportunity.outreach_attribution)
+            ),
+            attributionReasoning: text(opportunity.outreach_attribution_reason)
+          }))
         }
       : {}),
     ...(buyingCommittee?.data
       ? {
-          buyingCommittee: ((buyingCommittee.data.buying_committee || []) as Row[]).map(
-            (member) => fromContact(member, row)
+          buyingCommittee: (
+            (buyingCommittee.data.buying_committee || []) as Row[]
+          ).map((member) =>
+            fromContact(member, row)
           ) as CompetitorMonitoringAccountDetailsResponse["buyingCommittee"]
         }
       : {}),
     ...(postings
       ? {
           jobPostingsSummary: fromJobPostingsRollup(postings),
-          jobPostings: ((postings.job_postings || []) as Row[]).map((posting) => ({
-            title: text(posting.job_title),
-            url: text(posting.job_url),
-            datePosted: dateOrNull(posting.job_posted_date),
-            competitorsMentioned: posting.competitors_mentioned || [],
-            systemsInUse: posting.systems_in_use || [],
-            initiatives: posting.initiatives || []
-          }))
+          jobPostings: ((postings.job_postings || []) as Row[]).map(
+            (posting) => ({
+              title: text(posting.job_title),
+              url: text(posting.job_url),
+              datePosted: dateOrNull(posting.job_posted_date),
+              competitorsMentioned: posting.competitors_mentioned || [],
+              systemsInUse: posting.systems_in_use || [],
+              initiatives: posting.initiatives || []
+            })
+          )
         }
       : {})
   } as CompetitorMonitoringAccountDetailsResponse;
