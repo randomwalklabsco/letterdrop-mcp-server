@@ -11,6 +11,7 @@ import type {
   CompetitorMonitoringAccountsResponse,
   KnowledgeBaseBuyerFilterGroup,
   KnowledgeBaseBuyerFiltersResponse,
+  KnowledgeBaseCompanyContextResponse,
   McpWorkspace,
   SetActiveWorkspaceResult
 } from "../types/index.js";
@@ -352,6 +353,24 @@ export class LetterboxClient {
         throw new Error("Knowledge base buyer filters response is empty");
       }
       return fromBuyerFiltersV2(response.data.data);
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  /**
+   * Fetch the Knowledge Base company description and who-we-sell-to text
+   * over API v2.
+   */
+  async getKnowledgeBaseCompanyContext(): Promise<KnowledgeBaseCompanyContextResponse> {
+    try {
+      const response = await this.client.get<
+        LetterboxResponse<KnowledgeBaseCompanyContextResponse>
+      >("/api/v2/company-context");
+      if (!response.data?.data) {
+        throw new Error("Knowledge base company context response is empty");
+      }
+      return response.data.data;
     } catch (error) {
       this.handleError(error);
     }

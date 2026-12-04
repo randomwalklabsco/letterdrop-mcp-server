@@ -37,6 +37,11 @@ export interface KnowledgeBaseBuyerFiltersResponse {
   buyerFilters?: Record<string, unknown>;
 }
 
+export interface KnowledgeBaseCompanyContextResponse {
+  company_description: string;
+  who_we_sell_to: string;
+}
+
 export interface CompetitorContactedByOwner {
   name?: string;
   email?: string;

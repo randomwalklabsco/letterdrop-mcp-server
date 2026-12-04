@@ -24,6 +24,11 @@ import {
   UpdateKnowledgeBaseBuyerFiltersSchema
 } from "./knowledge-base-buyer-filters-update.js";
 import {
+  getKnowledgeBaseCompanyContextTool,
+  handleGetKnowledgeBaseCompanyContext,
+  GetKnowledgeBaseCompanyContextSchema
+} from "./knowledge-base-company-context-get.js";
+import {
   listWorkspacesTool,
   handleListWorkspaces,
   ListWorkspacesSchema
@@ -44,6 +49,7 @@ export const readOnlyToolNames = new Set<string>([
   "get_competitor_monitoring_table",
   "get_competitor_monitoring_account_details",
   "get_knowledge_base_buyer_filters",
+  "get_knowledge_base_company_context",
   "list_workspaces"
 ]);
 
@@ -56,6 +62,7 @@ const toolTitles: Record<string, string> = {
   get_competitor_monitoring_account_details: "Get Competitor Account Details",
   get_knowledge_base_buyer_filters: "Get Buyer Filters",
   update_knowledge_base_buyer_filters: "Update Buyer Filters",
+  get_knowledge_base_company_context: "Get Company Context",
   list_workspaces: "List Workspaces",
   set_active_workspace: "Set Active Workspace"
 };
@@ -114,6 +121,7 @@ const baseTools = [
   competitorMonitoringAccountDetailsTool,
   getKnowledgeBaseBuyerFiltersTool,
   updateKnowledgeBaseBuyerFiltersTool,
+  getKnowledgeBaseCompanyContextTool,
   listWorkspacesTool,
   setActiveWorkspaceTool
 ];
@@ -128,6 +136,7 @@ export const toolHandlers = {
     handleCompetitorMonitoringAccountDetails,
   get_knowledge_base_buyer_filters: handleGetKnowledgeBaseBuyerFilters,
   update_knowledge_base_buyer_filters: handleUpdateKnowledgeBaseBuyerFilters,
+  get_knowledge_base_company_context: handleGetKnowledgeBaseCompanyContext,
   list_workspaces: handleListWorkspaces,
   set_active_workspace: handleSetActiveWorkspace
 };
@@ -139,6 +148,7 @@ export const toolSchemas = {
     CompetitorMonitoringAccountDetailsSchema,
   get_knowledge_base_buyer_filters: GetKnowledgeBaseBuyerFiltersSchema,
   update_knowledge_base_buyer_filters: UpdateKnowledgeBaseBuyerFiltersSchema,
+  get_knowledge_base_company_context: GetKnowledgeBaseCompanyContextSchema,
   list_workspaces: ListWorkspacesSchema,
   set_active_workspace: SetActiveWorkspaceSchema
 };
