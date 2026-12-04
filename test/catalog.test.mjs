@@ -139,3 +139,23 @@ test("every challenge path has a protected-resource document behind it", () => {
     );
   }
 });
+
+// Every client must be told the four jobs the data is for, at initialize
+// (instructions) and at the top of the playbook.
+test("the playbook opens with the four jobs and forbids a home-made score", async () => {
+  const { WHAT_TO_DO_SECTION } = await import("../dist/playbook.js");
+  const coreRules = LETTERDROP_ORCHESTRATION_PLAYBOOK.indexOf("## Core rules");
+  const jobs = LETTERDROP_ORCHESTRATION_PLAYBOOK.indexOf(WHAT_TO_DO_SECTION);
+  assert.ok(jobs > 0 && jobs < coreRules, "the four jobs come first");
+  for (const job of [
+    /Reach out now[\s\S]*preset: "sell_now"/,
+    /Market to[\s\S]*preset: "advertising_list"[\s\S]*priority: \["nurture"\]/,
+    /Alert the AE[\s\S]*preset: "competitive_deals"[\s\S]*dealOwnerEmail/,
+    /Alert the CSM[\s\S]*outreach_status: \["existing_customer"\][\s\S]*accountOwnerEmail[\s\S]*last 90 days/,
+    /contactBucket: "strong"/,
+    /do not build a scoring model/,
+    /Do not re-weight it/
+  ]) {
+    assert.match(WHAT_TO_DO_SECTION, job);
+  }
+});

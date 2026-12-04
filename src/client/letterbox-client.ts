@@ -24,6 +24,11 @@ import {
   toCompetitorDetailReads,
   toQueryString
 } from "./competitor-monitoring-v2.js";
+import {
+  type BuyerFiltersV2,
+  fromBuyerFiltersV2,
+  toBuyerFiltersV2Body
+} from "./knowledge-base-v2.js";
 
 // The analytics metrics for one filter set share one cached computation on
 // letterbox, so the first is read alone and the rest a few at a time: all of
@@ -336,17 +341,18 @@ export class LetterboxClient {
   }
 
   /**
-   * Fetch knowledge base decision-maker and individual-contributor filters.
+   * Fetch the knowledge base buyer filters (GET-10974: over API v2, mapped
+   * back to the tools' groups).
    */
   async getKnowledgeBaseBuyerFilters(): Promise<KnowledgeBaseBuyerFiltersResponse> {
     try {
-      const response = await this.client.get<
-        LetterboxResponse<KnowledgeBaseBuyerFiltersResponse>
-      >("/api/v1/knowledge-base/buyer-filters");
+      const response = await this.client.get<LetterboxResponse<BuyerFiltersV2>>(
+        "/api/v2/buyer-filters"
+      );
       if (!response.data?.data) {
         throw new Error("Knowledge base buyer filters response is empty");
       }
-      return response.data.data;
+      return fromBuyerFiltersV2(response.data.data);
     } catch (error) {
       this.handleError(error);
     }
@@ -370,7 +376,9 @@ export class LetterboxClient {
   }
 
   /**
-   * Update knowledge base decision-maker and individual-contributor filters.
+   * Update the knowledge base buyer filters over API v2. A list left out is
+   * kept. API v2 keeps no editor tab state, so activeIndividualFilterTab is
+   * not sent.
    */
   async updateKnowledgeBaseBuyerFilters(params: {
     companyFilters?: {
@@ -386,29 +394,32 @@ export class LetterboxClient {
     activeIndividualFilterTab?: "aboveTheLine" | "belowTheLine";
   }): Promise<KnowledgeBaseBuyerFiltersResponse> {
     try {
-      const response = await this.client.put<
-        LetterboxResponse<KnowledgeBaseBuyerFiltersResponse>
-      >("/api/v1/knowledge-base/buyer-filters", {
-        ...(params.companyFilters
-          ? { companyFilters: params.companyFilters }
-          : {}),
-        ...(params.decisionMakers
-          ? { decisionMakers: params.decisionMakers }
-          : {}),
-        ...(params.individualContributors
-          ? { individualContributors: params.individualContributors }
-          : {}),
-        ...(params.fullBuyingCommittee
-          ? { fullBuyingCommittee: params.fullBuyingCommittee }
-          : {}),
-        ...(params.activeIndividualFilterTab
-          ? { activeIndividualFilterTab: params.activeIndividualFilterTab }
-          : {})
-      });
+      const body = toBuyerFiltersV2Body(params);
+      if (!Object.keys(body).length) {
+        const onlyTabSent = !(
+          params.companyFilters ||
+          params.decisionMakers ||
+          params.individualContributors ||
+          params.fullBuyingCommittee
+        );
+        // Only the deprecated tab was sent: nothing to save, so read back.
+        if (onlyTabSent) {
+          return await this.getKnowledgeBaseBuyerFilters();
+        }
+        // Anything else that maps to no list would report success for a
+        // change that was never made.
+        throw new Error(
+          "Nothing to save: no buyer filter list was given. To turn All sizes off, send company_sizes with the sizes to keep; the Full Buying Committee uses the Decision Makers seniorities."
+        );
+      }
+      const response = await this.client.put<LetterboxResponse<BuyerFiltersV2>>(
+        "/api/v2/buyer-filters",
+        body
+      );
       if (!response.data?.data) {
         throw new Error("Knowledge base buyer filters response is empty");
       }
-      return response.data.data;
+      return fromBuyerFiltersV2(response.data.data);
     } catch (error) {
       this.handleError(error);
     }
