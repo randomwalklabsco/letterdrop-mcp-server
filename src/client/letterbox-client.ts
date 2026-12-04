@@ -359,13 +359,14 @@ export class LetterboxClient {
   }
 
   /**
-   * Fetch the Knowledge Base company description and who-we-sell-to text.
+   * Fetch the Knowledge Base company description and who-we-sell-to text
+   * over API v2.
    */
   async getKnowledgeBaseCompanyContext(): Promise<KnowledgeBaseCompanyContextResponse> {
     try {
       const response = await this.client.get<
         LetterboxResponse<KnowledgeBaseCompanyContextResponse>
-      >("/api/v1/knowledge-base/company-context");
+      >("/api/v2/company-context");
       if (!response.data?.data) {
         throw new Error("Knowledge base company context response is empty");
       }
