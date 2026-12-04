@@ -181,6 +181,23 @@ test("builds the accounts query, always asking for contact info", () => {
   ]);
 });
 
+// GET-10991 — an account the migration has not rewritten yet still reads in
+// the current labels.
+test("maps an old account verdict to its current label", () => {
+  const row = fromCompetitorApiV2Account({
+    ...V2_ACCOUNT,
+    outreach_attribution: "driven"
+  });
+  assert.equal(row.attribution.verdict, "sourced_inbound");
+});
+
+test("sends old and new attribution filter values once, in the new labels", () => {
+  assert.deepEqual(
+    toCompetitorApiV2FilterParams({ attribution: ["assisted", "influenced"] }),
+    [["outreach_attribution", "influenced"]]
+  );
+});
+
 test("maps a v2 account back to the row the tools return", () => {
   const row = fromCompetitorApiV2Account(V2_ACCOUNT);
   assert.equal(row.companyKey, "domain:acme.com");
@@ -403,9 +420,11 @@ test("summary reads every analytics metric, the first alone, and merges them", a
   };
   metricResponses["GET /api/v2/analytics/deals-and-meetings"] = {
     data: {
+      // GET-10991 — old and new keys from one response (an older deploy, or a
+      // summary it cached) fold into the new labels.
       attribution_label_counts: {
-        meetings: { sourced_direct: 2 },
-        label_order: ["sourced_direct"]
+        meetings: { sourced_direct: 2, direct_reply: 1, detected: 3 },
+        label_order: ["direct_reply", "sourced_direct", "detected"]
       }
     }
   };
@@ -458,8 +477,8 @@ test("summary reads every analytics metric, the first alone, and merges them", a
   });
   assert.deepEqual(data.summary, {
     attributionLabelCounts: {
-      meetings: { sourced_direct: 2 },
-      labelOrder: ["sourced_direct"]
+      meetings: { sourced_direct: 3, spotted_early: 3 },
+      labelOrder: ["sourced_direct", "spotted_early"]
     },
     highConfidenceCount: 3,
     nurtureCount: 9
@@ -530,13 +549,21 @@ test("details rebuild outreach, opportunities, signals and job postings", async 
           { contact_name: "Jane", contact_work_email: "jane@acme.com" }
         ],
         activities: [
-          { activity_type: "meeting", outreach_attribution: "sourced_direct" }
+          { activity_type: "meeting", outreach_attribution: "direct_reply" }
         ],
         activity_total: 3
       }
     },
     "GET /api/v2/accounts/domain%3Aacme.com/opportunities": {
-      data: { opportunities: [{ crm_opp_id: "1", crm_opp_amount: 24000 }] }
+      data: {
+        opportunities: [
+          {
+            crm_opp_id: "1",
+            crm_opp_amount: 24000,
+            outreach_attribution: "competitive_deal"
+          }
+        ]
+      }
     },
     "GET /api/v2/accounts/domain%3Aacme.com/buying-committee": {
       data: { buying_committee: [] }
@@ -581,7 +608,7 @@ test("details rebuild outreach, opportunities, signals and job postings", async 
     createdOn: null,
     closeOn: null,
     isClosed: null,
-    attributionLabel: "",
+    attributionLabel: "heads_up",
     attributionReasoning: ""
   });
   assert.equal(details.jobPostingsSummary.postingCount, 1);

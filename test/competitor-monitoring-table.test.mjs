@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  CompetitorMonitoringTableSchema,
   handleCompetitorMonitoringTable,
   competitorMonitoringTableTool
 } from "../dist/tools/competitor-monitoring-table.js";
@@ -242,6 +243,22 @@ test("offers the attribution filter with the folded vocabulary", () => {
   // pending_analysis is a real stored label but NOT a filter value.
   assert.equal(
     properties.attribution.items.enum.includes("pending_analysis"),
+    false
+  );
+});
+
+// GET-10991 — the schema itself accepts the old names (a saved prompt may
+// still send them) and rejects anything else.
+test("the table schema accepts old and new attribution values", () => {
+  assert.equal(
+    CompetitorMonitoringTableSchema.safeParse({
+      attribution: ["direct_reply", "sourced_direct"]
+    }).success,
+    true
+  );
+  assert.equal(
+    CompetitorMonitoringTableSchema.safeParse({ attribution: ["sourced"] })
+      .success,
     false
   );
 });

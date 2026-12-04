@@ -19,6 +19,7 @@ import type {
   CompetitorMonitoringAccountsResponse
 } from "../types/index.js";
 import {
+  normalizeAttributionLabelCounts,
   normalizeAttributionValue,
   normalizeAttributionValues
 } from "./attribution-labels.js";
@@ -757,12 +758,18 @@ export function toCompetitorSummary(
       const name = names[published];
       if (!name) return;
       const [parent, child] = name.split(".");
+      // GET-10991 — label-keyed counts in the current vocabulary, whatever
+      // vocabulary this letterbox deploy (or a summary it cached) answers in.
+      const converted =
+        (child || parent) === "attributionLabelCounts"
+          ? normalizeAttributionLabelCounts(toCamelCaseDeep(value))
+          : toCamelCaseDeep(value);
       if (!child) {
-        summary[parent] = toCamelCaseDeep(value);
+        summary[parent] = converted;
         return;
       }
       const nested = (summary[parent] as Row) || {};
-      nested[child] = toCamelCaseDeep(value);
+      nested[child] = converted;
       summary[parent] = nested;
     });
   });

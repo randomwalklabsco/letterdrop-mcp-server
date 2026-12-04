@@ -34,13 +34,13 @@ import {
 // them at once would race the computation and burst the per-second limit.
 const METRIC_READ_CONCURRENCY = 4;
 
+// GET-10991 — opts in to the renamed attribution labels on /api/v2.
+export const ATTRIBUTION_LABELS_HEADER = "X-Letterdrop-Attribution-Labels";
+
 // The competitor reads cost per workspace, not per page, and a cold read of a
 // large workspace outlasts the 30s default. This service runs with Cloud Run
 // `--timeout 300` (cloudbuild.yaml); sitting just under it surfaces an overrun
 // as this client's error rather than an opaque 504.
-// GET-10991 — opts in to the renamed attribution labels on /api/v2.
-export const ATTRIBUTION_LABELS_HEADER = "X-Letterdrop-Attribution-Labels";
-
 export const COMPETITOR_MONITORING_TIMEOUT_MS = 290_000;
 
 // API v2 answers a spent budget with 429 + Retry-After. One account details
