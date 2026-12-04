@@ -26,3 +26,25 @@ export function normalizeAttributionValues(
 ): string[] {
   return [...new Set(values.map(normalizeAttributionValue))];
 }
+
+const WIRE_ATTRIBUTION_VALUES: Record<string, string> = Object.fromEntries(
+  Object.entries(LEGACY_ATTRIBUTION_VALUES).map(([oldValue, newValue]) => [
+    newValue,
+    oldValue
+  ])
+);
+
+/**
+ * GET-10991 — what goes in the outreach_attribution query parameter: the OLD
+ * values. Both the API from before the rename and the one after accept them
+ * (the new one reads them as deprecated aliases), while the API from before the rename
+ * rejects the new ones. Sending the old values lets this server deploy
+ * before or after letterbox. Responses are read with normalizeAttributionValue,
+ * so either vocabulary coming back works. Switch to the new values once every
+ * environment runs the renamed API.
+ */
+export function toWireAttributionValues(values: readonly unknown[]): string[] {
+  return normalizeAttributionValues(values).map(
+    (value) => WIRE_ATTRIBUTION_VALUES[value] || value
+  );
+}
