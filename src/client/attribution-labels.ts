@@ -3,9 +3,10 @@
 // influenced, detected -> spotted_early, competitive_deal -> heads_up). Mirror
 // of LEGACY_ATTRIBUTION_LABELS in letterbox
 // (src/utils/competitor-attribution-label.js). The old values are accepted as
-// input and mapped wherever this server reads a label, since an API deploy
-// older than the rename, or a record its migration has not rewritten yet,
-// still sends them.
+// input and mapped wherever this server reads a label, since a record the
+// migration has not rewritten yet can still carry them. That covers READS
+// only: filters always go out with the new names, which only letterbox #9667
+// and later accept, so deploy this server after letterbox.
 export const LEGACY_ATTRIBUTION_VALUES: Record<string, string> = {
   direct_reply: "sourced_direct",
   driven: "sourced_inbound",
