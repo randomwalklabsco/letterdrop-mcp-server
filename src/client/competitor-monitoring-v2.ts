@@ -20,7 +20,7 @@ import type {
 } from "../types/index.js";
 import {
   normalizeAttributionValue,
-  toWireAttributionValues
+  normalizeAttributionValues
 } from "./attribution-labels.js";
 
 type Row = Record<string, unknown>;
@@ -141,7 +141,7 @@ export function toCompetitorApiV2FilterParams(
   );
   add(
     "outreach_attribution",
-    toWireAttributionValues(asList(filters.attribution))
+    normalizeAttributionValues(asList(filters.attribution))
   );
   if (filters.existing_account) {
     add("crm_has_account", [String(filters.existing_account === "existing")]);
