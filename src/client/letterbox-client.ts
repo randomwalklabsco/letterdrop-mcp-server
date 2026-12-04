@@ -38,6 +38,9 @@ const METRIC_READ_CONCURRENCY = 4;
 // large workspace outlasts the 30s default. This service runs with Cloud Run
 // `--timeout 300` (cloudbuild.yaml); sitting just under it surfaces an overrun
 // as this client's error rather than an opaque 504.
+// GET-10991 — opts in to the renamed attribution labels on /api/v2.
+export const ATTRIBUTION_LABELS_HEADER = "X-Letterdrop-Attribution-Labels";
+
 export const COMPETITOR_MONITORING_TIMEOUT_MS = 290_000;
 
 // API v2 answers a spent budget with 429 + Retry-After. One account details
@@ -71,7 +74,11 @@ export class LetterboxClient {
 
   constructor(config: LetterboxConfig) {
     const headers: Record<string, string> = {
-      "Content-Type": "application/json"
+      "Content-Type": "application/json",
+      // GET-10991 — ask /api/v2 for the renamed attribution labels
+      // (sourced_direct, ...). Without it the API answers in the old ones for
+      // integrations built before the rename.
+      [ATTRIBUTION_LABELS_HEADER]: "current"
     };
     if (config.accessToken) {
       headers["Authorization"] = `Bearer ${config.accessToken}`;
