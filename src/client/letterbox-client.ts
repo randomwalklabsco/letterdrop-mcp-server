@@ -22,7 +22,8 @@ import {
   toCompetitorApiV2AccountsQuery,
   toCompetitorAnalyticsQuery,
   toCompetitorDetailReads,
-  toQueryString
+  toQueryString,
+  withVendorFieldNames
 } from "./competitor-monitoring-v2.js";
 import {
   type BuyerFiltersV2,
@@ -85,6 +86,13 @@ export class LetterboxClient {
       baseURL: config.apiUrl,
       headers,
       timeout: 30000 // 30 second timeout
+    });
+    // GET-10973 — v2's vendor_* names, whichever version answered.
+    this.client.interceptors.response.use((response) => {
+      if (String(response.config?.url || "").startsWith("/api/v2/")) {
+        response.data = withVendorFieldNames(response.data);
+      }
+      return response;
     });
     this.client.interceptors.response.use(undefined, async (error: unknown) => {
       const retryDelaySeconds = toApiV2RetryDelaySeconds(error);
