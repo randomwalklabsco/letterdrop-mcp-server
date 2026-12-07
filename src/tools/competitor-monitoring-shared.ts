@@ -5,6 +5,18 @@
  * copied three ways and drifting.
  */
 
+import {
+  LEGACY_ATTRIBUTION_VALUES,
+  normalizeAttributionValue,
+  normalizeAttributionValues
+} from "../client/attribution-labels.js";
+
+export {
+  LEGACY_ATTRIBUTION_VALUES,
+  normalizeAttributionValue,
+  normalizeAttributionValues
+};
+
 export const COMPETITOR_MONITORING_STAGES = [
   "aware_of_competitor",
   "previously_aware_of_competitor",
@@ -50,17 +62,32 @@ export const COMPETITOR_MONITORING_OUTREACH_STATUSES = [
 // (`pending_analysis` and `none`) collapse into `not_attributed`, because the
 // difference between "we have not scored this yet" and "there was nothing to
 // score" is a statement about OUR data, not about the account.
+//
+// GET-10991 — the labels were renamed to the names customers read. The old
+// values are still ACCEPTED (LEGACY_ATTRIBUTION_VALUES) so a saved prompt or
+// skill keeps working; they are mapped to the new ones before the API call.
 export const COMPETITOR_MONITORING_ATTRIBUTION = [
+  "sourced_direct",
+  "sourced_inbound",
+  "influenced",
+  "spotted_early",
+  "heads_up",
+  "not_attributed"
+] as const;
+
+// What the attribution parameter accepts: the current values, then the old
+// spellings.
+export const COMPETITOR_MONITORING_ATTRIBUTION_INPUT = [
+  ...COMPETITOR_MONITORING_ATTRIBUTION,
   "direct_reply",
   "driven",
   "assisted",
   "detected",
-  "competitive_deal",
-  "not_attributed"
+  "competitive_deal"
 ] as const;
 
 export const ATTRIBUTION_DESCRIPTION =
-  'Optional: filter by the account\'s attribution verdict — WHY its meetings and opportunities happened. Accepted values, strongest claim first: direct_reply (the prospect replied to our outreach and the meeting came off that thread), driven (our outreach started it but they came inbound another way), assisted (the signal did not start the outreach, but somebody reached out after it landed), detected (no outreach followed the signal at all), competitive_deal (the account was already being worked before the signal, so the signal cannot be credited), and "not_attributed" for accounts carrying no claim — either not scored yet, or nothing to attribute';
+  'Optional: filter by the account\'s attribution verdict — WHY its meetings and opportunities happened. Accepted values, strongest claim first: sourced_direct ("Sourced (Direct)": the prospect replied to our outreach and the meeting came off that thread), sourced_inbound ("Sourced (Drove Inbound)": our outreach started it but they came inbound another way), influenced (the signal did not start the outreach, but somebody reached out after it landed), spotted_early (no outreach followed the signal at all), heads_up (the account was already being worked before the signal, so the signal cannot be credited), and "not_attributed" for accounts carrying no claim — either not scored yet, or nothing to attribute. The old names direct_reply, driven, assisted, detected and competitive_deal are still accepted and mean the same five values.';
 
 export const COMPETITOR_MONITORING_EXISTING_ACCOUNT = [
   "existing",
@@ -174,7 +201,7 @@ export const BUYING_COMMITTEE_ABSENCE_NOTE =
  * The table answers two different questions and they are easy to conflate: WHEN
  * a meeting happened (the dates) and WHY it happened (the verdict). A reader
  * with only the dates infers causation from ordering — a meeting after a signal
- * looks caused by it — which is exactly the inference `competitive_deal` exists
+ * looks caused by it — which is exactly the inference `heads_up` exists
  * to block. So the terms have to be defined, not just returned.
  *
  * The blank is part of the vocabulary: an empty verdict means no claim is being
@@ -182,7 +209,7 @@ export const BUYING_COMMITTEE_ABSENCE_NOTE =
  * absence of judgment into a negative finding.
  */
 export const ATTRIBUTION_NOTE =
-  "ATTRIBUTION — every account carries an `attribution` block answering WHY its meetings and opportunities happened, which the dates alone cannot tell you. `attribution.verdict` is one of: direct_reply (we started the outreach, the prospect replied, the meeting came off that thread); driven (we started the outreach but they came inbound on their own rather than replying, so another channel may hold the last touch); assisted (the signal did not start the outreach, but somebody reached out after it landed — help, not cause); detected (no outreach followed the signal; the prospect surfaced by themselves); competitive_deal (the account was ALREADY being actively worked when the signal landed, so the meeting would likely have happened anyway and the signal cannot be credited); pending_analysis (a qualifying conversion we have not scored yet — a statement about our coverage, not the account). An EMPTY verdict means no claim is being made, either because there was nothing to attribute or because the account is outside the taxonomy (an existing customer, or signals too old to use); never read a blank as 'no attribution was found'. Only direct_reply and driven credit us with causing the meeting: never report assisted or detected as sourced pipeline. `attribution.priorRecentOutreach` is TRI-STATE — true/false when we observed the 30 days before the signal, and NULL when we could not look at all. Null is not false, and treating it as false turns an already-worked account into a claimed one.";
+  'ATTRIBUTION — every account carries an `attribution` block answering WHY its meetings and opportunities happened, which the dates alone cannot tell you. `attribution.verdict` is one of: sourced_direct ("Sourced (Direct)": we started the outreach, the prospect replied, the meeting came off that thread); sourced_inbound ("Sourced (Drove Inbound)": we started the outreach but they came inbound on their own rather than replying, so another channel may hold the last touch); influenced (the signal did not start the outreach, but somebody reached out after it landed — help, not cause); spotted_early (no outreach followed the signal; the prospect surfaced by themselves); heads_up (the account was ALREADY being actively worked when the signal landed, so the meeting would likely have happened anyway and the signal cannot be credited); pending_analysis (a qualifying conversion we have not scored yet — a statement about our coverage, not the account). An EMPTY verdict means no claim is being made, either because there was nothing to attribute or because the account is outside the taxonomy (an existing customer, or signals too old to use); never read a blank as \'no attribution was found\'. Only sourced_direct and sourced_inbound credit us with causing the meeting: never report influenced or spotted_early as sourced pipeline. (These five were called direct_reply, driven, assisted, detected and competitive_deal before; an older record may still carry the old name, which means the same thing.) `attribution.priorRecentOutreach` is TRI-STATE — true/false when we observed the 30 days before the signal, and NULL when we could not look at all. Null is not false, and treating it as false turns an already-worked account into a claimed one.';
 
 /**
  * Explain that the contact recommendation is an allocation from
@@ -287,7 +314,10 @@ export const COMPETITOR_MONITORING_FILTER_JSON_SCHEMA = {
   },
   attribution: {
     type: "array",
-    items: { type: "string", enum: [...COMPETITOR_MONITORING_ATTRIBUTION] },
+    items: {
+      type: "string",
+      enum: [...COMPETITOR_MONITORING_ATTRIBUTION_INPUT]
+    },
     description: ATTRIBUTION_DESCRIPTION
   },
   existing_account: {
@@ -399,7 +429,9 @@ export function buildCompetitorMonitoringFilters(
     ...(args.outreach_status?.length
       ? { outreach_status: args.outreach_status }
       : {}),
-    ...(args.attribution?.length ? { attribution: args.attribution } : {}),
+    ...(args.attribution?.length
+      ? { attribution: normalizeAttributionValues(args.attribution) }
+      : {}),
     ...(args.existing_account
       ? { existing_account: args.existing_account }
       : {}),

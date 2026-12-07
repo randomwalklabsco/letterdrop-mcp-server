@@ -35,6 +35,9 @@ import {
 // them at once would race the computation and burst the per-second limit.
 const METRIC_READ_CONCURRENCY = 4;
 
+// GET-10991 — opts in to the renamed attribution labels on /api/v2.
+export const ATTRIBUTION_LABELS_HEADER = "X-Letterdrop-Attribution-Labels";
+
 // The competitor reads cost per workspace, not per page, and a cold read of a
 // large workspace outlasts the 30s default. This service runs with Cloud Run
 // `--timeout 300` (cloudbuild.yaml); sitting just under it surfaces an overrun
@@ -72,7 +75,11 @@ export class LetterboxClient {
 
   constructor(config: LetterboxConfig) {
     const headers: Record<string, string> = {
-      "Content-Type": "application/json"
+      "Content-Type": "application/json",
+      // GET-10991 — ask /api/v2 for the renamed attribution labels
+      // (sourced_direct, ...). Without it the API answers in the old ones for
+      // integrations built before the rename.
+      [ATTRIBUTION_LABELS_HEADER]: "current"
     };
     if (config.accessToken) {
       headers["Authorization"] = `Bearer ${config.accessToken}`;

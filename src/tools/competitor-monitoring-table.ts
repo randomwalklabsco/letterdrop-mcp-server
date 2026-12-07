@@ -31,7 +31,7 @@ import {
   DEAL_STATUS_DESCRIPTION,
   ATTRIBUTION_DESCRIPTION,
   ATTRIBUTION_NOTE,
-  COMPETITOR_MONITORING_ATTRIBUTION,
+  COMPETITOR_MONITORING_ATTRIBUTION_INPUT,
   BUYING_COMMITTEE_ABSENCE_NOTE,
   BUYING_COMMITTEE_NOTE,
   BUDGETED_RECOMMENDATION_NOTE,
@@ -132,7 +132,7 @@ export const CompetitorMonitoringTableSchema = z.object({
     .optional()
     .describe(OUTREACH_STATUS_DESCRIPTION),
   attribution: z
-    .array(z.enum(COMPETITOR_MONITORING_ATTRIBUTION))
+    .array(z.enum(COMPETITOR_MONITORING_ATTRIBUTION_INPUT))
     .optional()
     .describe(ATTRIBUTION_DESCRIPTION),
   existing_account: z
@@ -233,7 +233,9 @@ export async function handleCompetitorMonitoringTable(
       ...(args.summary_start_date
         ? { summaryStartDate: args.summary_start_date }
         : {}),
-      ...(args.summary_end_date ? { summaryEndDate: args.summary_end_date } : {}),
+      ...(args.summary_end_date
+        ? { summaryEndDate: args.summary_end_date }
+        : {}),
       maxContactsPerAccount:
         args.max_contacts_per_account ?? DEFAULT_MAX_CONTACTS_PER_ACCOUNT,
       // GET-10747 — priority as the dashboard's three buckets, not the stored
