@@ -17,7 +17,14 @@ import { tools, readOnlyToolNames } from "../dist/tools/index.js";
  * writes.
  */
 
-const WRITE_TOOLS = ["update_knowledge_base_buyer_filters"];
+const WRITE_TOOLS = [
+  "update_account",
+  "add_target_accounts",
+  "remove_target_accounts",
+  "update_knowledge_base_buyer_filters",
+  "update_knowledge_base_company_context",
+  "set_active_workspace"
+];
 
 test("parses whole scope tokens, not substrings", () => {
   assert.equal(parseMcpScope("xmcp.readx").size, 0);
@@ -104,10 +111,7 @@ test("the handler entry check mirrors the catalog", () => {
     isToolAllowedForScope("update_knowledge_base_buyer_filters", null),
     true
   );
-  assert.equal(
-    isToolAllowedForScope("get_competitor_monitoring_table", "mcp.read"),
-    true
-  );
+  assert.equal(isToolAllowedForScope("prioritize_accounts", "mcp.read"), true);
 });
 
 test("every registered tool agrees between catalog and entry check", () => {
