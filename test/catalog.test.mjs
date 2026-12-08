@@ -34,6 +34,9 @@ const EXPECTED_TOOL_NAMES = [
   "update_knowledge_base_buyer_filters",
   "get_knowledge_base_company_context",
   "update_knowledge_base_company_context",
+  "get_activity_leads",
+  "get_workflow",
+  "get_workflow_lead_execution",
   "list_workspaces",
   "set_active_workspace"
 ];

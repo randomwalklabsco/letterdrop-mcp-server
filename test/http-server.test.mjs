@@ -139,7 +139,7 @@ test("tools/list publishes every tool with its title and four hints", async () =
     method: "tools/list"
   });
   const { result } = await response.json();
-  assert.equal(result.tools.length, 19);
+  assert.equal(result.tools.length, 22);
   for (const tool of result.tools) {
     assert.ok(tool.title, tool.name);
     for (const hint of [

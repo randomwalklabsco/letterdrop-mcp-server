@@ -79,8 +79,7 @@ export function isUnauthorizedError(error: unknown): boolean {
 export function toApiV2RetryDelaySeconds(error: unknown): number | null {
   if (!axios.isAxiosError(error) || error.response?.status !== 429) return null;
   const config = error.config as
-    | (InternalAxiosRequestConfig & { apiV2Retried?: boolean })
-    | undefined;
+    (InternalAxiosRequestConfig & { apiV2Retried?: boolean }) | undefined;
   if (
     !config ||
     config.apiV2Retried ||
@@ -441,6 +440,36 @@ export class LetterboxClient {
       job_changes: envelope?.data?.job_changes || [],
       pagination: envelope?.pagination || {}
     };
+  }
+
+  // ── Team activity and workflows ───────────────────────────────────────────
+
+  async listEngagements(query: QueryPairs): Promise<{
+    engagements: Row[];
+    pagination: Row;
+  }> {
+    const envelope = await this.getApiV2<
+      ApiV2Envelope<{ engagements?: Row[] }>
+    >("/engagements", query);
+    return {
+      engagements: envelope?.data?.engagements || [],
+      pagination: envelope?.pagination || {}
+    };
+  }
+
+  async getWorkflow(workflowId: string): Promise<Row> {
+    const envelope = await this.getApiV2<ApiV2Envelope<Row>>(
+      `/workflows/${encodeURIComponent(workflowId)}`
+    );
+    return this.dataOf(envelope, "Get workflow");
+  }
+
+  async lookupWorkflowRun(workflowId: string, contact: string): Promise<Row> {
+    const envelope = await this.getApiV2<ApiV2Envelope<Row>>(
+      `/workflows/${encodeURIComponent(workflowId)}/runs/lookup`,
+      [["contact", contact]]
+    );
+    return this.dataOf(envelope, "Look up workflow run");
   }
 
   // ── Vendors in your category ──────────────────────────────────────────────
