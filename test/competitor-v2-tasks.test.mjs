@@ -114,7 +114,7 @@ const signalContact = (name, title, extra = {}) => ({
       signal_summary:
         "Commented on a HubSpot rep's post about pipeline reviews",
       signal_date: daysBefore(3),
-      competitor_name: "HubSpot"
+      vendor_name: "HubSpot"
     }
   ],
   ...extra
@@ -126,8 +126,8 @@ const account = (id, extra = {}) => ({
   company_domain: `${id}.com`,
   company_size: "1001-5000",
   account_priority: "High",
-  account_competitor_cycle_stage: "Early Stage",
-  account_competitors: "HubSpot",
+  account_vendor_cycle_stage: "Early Stage",
+  account_vendors: "HubSpot",
   account_icp_fit: true,
   account_signal_is_historic: false,
   account_contact_count: 2,
@@ -247,7 +247,7 @@ test("prioritize ranks by priority tier and keeps the API's order within a tier;
     account_priority: "Low",
     latest_signal_date: daysBefore(0),
     account_optimal_outreach_date: daysBefore(0),
-    account_confirmed_competitor: "HubSpot"
+    account_confirmed_vendor: "HubSpot"
   });
   const highAndOld = account("highold", {
     latest_signal_date: daysBefore(45),
@@ -399,8 +399,7 @@ test("prioritize_accounts reads one candidate query, never asks about stale, and
   const many = Array.from({ length: 30 }, (_, index) =>
     account(`company${index}`, {
       company_name: `Company Number ${index} Incorporated`,
-      account_confirmed_competitor:
-        "HubSpot - Source: https://example.com/jobs/1",
+      account_confirmed_vendor: "HubSpot - Source: https://example.com/jobs/1",
       account_estimated_renewal_date: daysBefore(-60)
     })
   );
@@ -716,7 +715,7 @@ test("the brief merges signals, outreach and opportunities into one dated timeli
         signalContact("Jane", "VP Marketing"),
         {
           contact_name: "Old",
-          signals: [{ signal_is_historic: true, competitor_name: "Zoom" }]
+          signals: [{ signal_is_historic: true, vendor_name: "Zoom" }]
         }
       ]
     },
@@ -769,7 +768,7 @@ test("the brief merges signals, outreach and opportunities into one dated timeli
   assert.equal(timeline[0].attribution, "");
   assert.equal(timeline[1].attribution, "sourced_direct");
   assert.deepEqual(pre_existing_relationships, [
-    { actor: "Old", actor_title: "", competitor_name: "Zoom" }
+    { actor: "Old", actor_title: "", vendor_name: "Zoom" }
   ]);
 });
 

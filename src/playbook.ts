@@ -43,11 +43,11 @@ const PEOPLE_SECTION = `## People, contact details and recommended channels
 - Those flags are channels, not addresses. A person's business contact details are \`businessEmail\` and \`businessPhone\`, which this workspace has already found; use them rather than enriching the person again, and read a blank as not found yet, not as having none. No personal email or personal phone is ever returned.
 - A blank \`recommendedAction\` means the current plan allocated no action to that contact or no current plan is available. Do not invent a recommendation, and do not treat the blank as evidence that the person is unreachable or unqualified.`;
 
-const TARGET_ACCOUNTS_SECTION = `## Target accounts and tracked competitors
+const TARGET_ACCOUNTS_SECTION = `## Target accounts and vendors in your category
 
 - \`list_target_accounts\` lists the companies on the workspace's Target Accounts page. \`add_target_accounts\` adds companies by domain and \`remove_target_accounts\` removes them by id or domain; both are writes, so confirm the exact list with the user first. Accounts synced from a CRM cannot be removed here; say so and point the user at the CRM.
 - \`get_target_account_job_changes\` lists people who recently joined or were promoted at a target account and match the buying committee. It is empty until job-change tracking is turned on under Target Accounts; say that rather than reporting no movement.
-- \`list_tracked_competitors\` lists the competitors this workspace tracks. Use its \`competitor_name\` values in \`account_competitors\` filters.
+- \`list_vendors\` lists the vendors in your category (competitors) this workspace tracks. Use its \`vendor_name\` values in \`account_vendors\` filters.
 - These tools do not resolve company names to domains. Ask for a domain when the user names a company only by name.`;
 
 const BUYER_FILTERS_SECTION = `## Buyer filters and company context
@@ -64,7 +64,7 @@ const WORKSPACES_SECTION = `## Workspaces
 
 /**
  * The playbook for this server: the competitor accounts tools, target
- * accounts, tracked competitors, the Knowledge Base, and the workspace it is
+ * accounts, vendors in your category, the Knowledge Base, and the workspace it is
  * all read from.
  *
  * It names only tools this server registers — guidance that points a client at

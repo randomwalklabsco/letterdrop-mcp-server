@@ -283,11 +283,11 @@ export function toPublishedSignal(signal: Row): Row {
   if (signal.signal_summary !== undefined) {
     published.signalSummary = text(signal.signal_summary);
   }
-  if (signal.competitor_name !== undefined) {
-    published.competitorName = text(signal.competitor_name);
+  if (signal.vendor_name !== undefined) {
+    published.vendorName = text(signal.vendor_name);
   }
-  if (signal.competitor_rep_title !== undefined) {
-    published.competitorRepTitle = text(signal.competitor_rep_title);
+  if (signal.vendor_rep_title !== undefined) {
+    published.vendorRepTitle = text(signal.vendor_rep_title);
   }
   if (signal.signal_content_source_url !== undefined) {
     published.signalSourceUrl = text(signal.signal_content_source_url);

@@ -443,12 +443,11 @@ export class LetterboxClient {
     };
   }
 
-  // ── Tracked competitors ───────────────────────────────────────────────────
+  // ── Vendors in your category ──────────────────────────────────────────────
 
-  async listTrackedCompetitors(): Promise<Row[]> {
-    const envelope = await this.getApiV2<
-      ApiV2Envelope<{ tracked_competitors?: Row[] }>
-    >("/tracked-competitors");
-    return envelope?.data?.tracked_competitors || [];
+  async listVendors(): Promise<Row[]> {
+    const envelope =
+      await this.getApiV2<ApiV2Envelope<{ vendors?: Row[] }>>("/vendors");
+    return envelope?.data?.vendors || [];
   }
 }

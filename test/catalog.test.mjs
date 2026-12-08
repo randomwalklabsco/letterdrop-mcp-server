@@ -29,7 +29,7 @@ const EXPECTED_TOOL_NAMES = [
   "add_target_accounts",
   "remove_target_accounts",
   "get_target_account_job_changes",
-  "list_tracked_competitors",
+  "list_vendors",
   "get_knowledge_base_buyer_filters",
   "update_knowledge_base_buyer_filters",
   "get_knowledge_base_company_context",

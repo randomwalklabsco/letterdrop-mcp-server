@@ -66,8 +66,8 @@ const stringList = z.union([z.string(), z.array(z.string())]).optional();
 /** The v2 dedicated filters every task tool accepts, by their v2 names. */
 export const V2FilterShape = {
   search: z.string().optional(),
-  account_competitors: stringList,
-  account_competitor_cycle_stage: stringList,
+  account_vendors: stringList,
+  account_vendor_cycle_stage: stringList,
   account_priority: z
     .union([z.enum(V2_PRIORITIES), z.array(z.enum(V2_PRIORITIES))])
     .optional(),
@@ -113,12 +113,10 @@ const listProperty = (description: string) => ({
 /** JSON Schema twin of V2FilterShape, for tools/list. */
 export const V2_FILTER_JSON_SCHEMA: Record<string, unknown> = {
   search: { type: "string", description: "Company name or domain contains." },
-  account_competitors: listProperty(
-    "Competitor names, as describe_fields lists them."
+  account_vendors: listProperty(
+    "Names of vendors in your category (competitors), as describe_fields or list_vendors lists them."
   ),
-  account_competitor_cycle_stage: listProperty(
-    `Stages: ${V2_STAGES.join(", ")}.`
-  ),
+  account_vendor_cycle_stage: listProperty(`Stages: ${V2_STAGES.join(", ")}.`),
   account_priority: {
     oneOf: [
       { type: "string", enum: [...V2_PRIORITIES] },
@@ -395,8 +393,7 @@ export function toTriggers(account: Row, nowMs = Date.now()): string[] {
   const renewal = daysAgo(account.account_estimated_renewal_date, nowMs);
   if (renewal !== null && renewal <= 0 && renewal >= -90)
     triggers.push("renewal_within_90d");
-  if (account.account_confirmed_competitor)
-    triggers.push("confirmed_competitor");
+  if (account.account_confirmed_vendor) triggers.push("confirmed_competitor");
   if (account.account_confirmed_project) triggers.push("confirmed_project");
   if (account.account_evaluating_vendors_confirmed === true)
     triggers.push("evaluating_confirmed");
@@ -460,7 +457,7 @@ export function toWhyNow(
 ): string {
   const sentences: string[] = [];
   const people = signalContacts(account);
-  const competitors = uniqueNames(account.account_competitors);
+  const competitors = uniqueNames(account.account_vendors);
   const age = daysAgo(account.latest_signal_date, nowMs);
 
   if (!account.account_signal_is_historic && age !== null) {
@@ -483,7 +480,7 @@ export function toWhyNow(
     );
   }
 
-  const confirmed = withoutSource(account.account_confirmed_competitor);
+  const confirmed = withoutSource(account.account_confirmed_vendor);
   if (confirmed) sentences.push(`Job postings confirm they use ${confirmed}.`);
   const project = withoutSource(account.account_confirmed_project);
   if (project)
@@ -543,8 +540,8 @@ export function toWhatTheyDid(
     signal.signal_type === "Like" || signal.signal_type === "Comment"
       ? " a post by"
       : "";
-  const competitor = signal.competitor_name
-    ? `${target} ${signal.competitor_name}`
+  const competitor = signal.vendor_name
+    ? `${target} ${signal.vendor_name}`
     : "";
   const date = sameDay ? "" : formatDay(signal.signal_date, nowMs);
   return `${verb}${competitor}${date ? ` on ${date}` : ""}`.trim();
@@ -707,9 +704,8 @@ export function prioritizeAccounts(
       company_name: account.company_name || "",
       company_domain: account.company_domain || "",
       account_priority: account.account_priority || "",
-      account_competitor_cycle_stage:
-        account.account_competitor_cycle_stage || "",
-      account_competitors: account.account_competitors || "",
+      account_vendor_cycle_stage: account.account_vendor_cycle_stage || "",
+      account_vendors: account.account_vendors || "",
       why_now: whyNow,
       triggers,
       work_status: toWorkStatus(account, {
@@ -770,8 +766,8 @@ export const FIND_DEFAULT_FIELDS = [
   "company_name",
   "company_domain",
   "account_priority",
-  "account_competitor_cycle_stage",
-  "account_competitors",
+  "account_vendor_cycle_stage",
+  "account_vendors",
   "latest_signal_date",
   "account_signal_is_historic",
   "crm_account_owner_email",
@@ -853,17 +849,15 @@ export function toBriefSummary(account: Row, nowMs = Date.now()): Row {
   const triggers = toTriggers(account, nowMs);
   return {
     account_priority: account.account_priority || "",
-    account_competitor_cycle_stage:
-      account.account_competitor_cycle_stage || "",
-    account_competitor_cycle_reason:
-      account.account_competitor_cycle_reason || "",
-    account_competitors: account.account_competitors || "",
+    account_vendor_cycle_stage: account.account_vendor_cycle_stage || "",
+    account_vendor_cycle_reason: account.account_vendor_cycle_reason || "",
+    account_vendors: account.account_vendors || "",
     why_now: toWhyNow(account, triggers, nowMs),
     triggers,
     work_status: toWorkStatus(account, { nowMs }),
     account_icp_fit: account.account_icp_fit === true,
     account_icp_fit_reason: account.account_icp_fit_reason || "",
-    account_confirmed_competitor: account.account_confirmed_competitor || "",
+    account_confirmed_vendor: account.account_confirmed_vendor || "",
     account_confirmed_project: account.account_confirmed_project || "",
     account_estimated_renewal_date:
       account.account_estimated_renewal_date || "",
@@ -899,7 +893,7 @@ export function toBriefTimeline({
         preExisting.push({
           actor: contact.contact_name || "",
           actor_title: contact.contact_job_title || "",
-          competitor_name: signal.competitor_name || ""
+          vendor_name: signal.vendor_name || ""
         });
         continue;
       }
@@ -909,7 +903,7 @@ export function toBriefTimeline({
         actor: contact.contact_name || "",
         summary:
           signal.signal_summary ||
-          `${signal.signal_type || "Signal"}${signal.competitor_name ? ` toward ${signal.competitor_name}` : ""}`,
+          `${signal.signal_type || "Signal"}${signal.vendor_name ? ` toward ${signal.vendor_name}` : ""}`,
         attribution: ""
       });
     }
@@ -1081,7 +1075,7 @@ export const CHANGE_GROUP_DATE_FIELD: Record<ChangeGroup, string> = {
 export const CHANGE_FIELDS = [
   "company_name",
   "account_priority",
-  "account_competitors",
+  "account_vendors",
   "latest_signal_date",
   "latest_signal_summary",
   "account_found_date",
@@ -1183,12 +1177,12 @@ export function toChangeItems(
       case "new_accounts":
         return (
           row.latest_signal_summary ||
-          `New account with signals toward ${row.account_competitors || "a competitor"}.`
+          `New account with signals toward ${row.account_vendors || "a competitor"}.`
         );
       case "new_signals":
         return (
           row.latest_signal_summary ||
-          `New signal toward ${row.account_competitors || "a competitor"}.`
+          `New signal toward ${row.account_vendors || "a competitor"}.`
         );
       case "outreach_started":
         return "First outreach after the signal.";

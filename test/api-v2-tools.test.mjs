@@ -46,7 +46,7 @@ const contactRow = (name, extra = {}) => ({
       signal_type: "Comment",
       signal_summary: "Commented on a competitor post about payroll",
       signal_date: "2026-11-28",
-      competitor_name: "Rival",
+      vendor_name: "Rival",
       signal_freshness: "Recent"
     }
   ],
@@ -58,8 +58,8 @@ const accountRow = (extra = {}) => ({
   company_name: "Acme",
   company_domain: "acme.com",
   account_priority: "High",
-  account_competitor_cycle_stage: "Early Stage",
-  account_competitors: "Rival",
+  account_vendor_cycle_stage: "Early Stage",
+  account_vendors: "Rival",
   account_icp_fit: true,
   account_signal_is_historic: false,
   account_contact_count: 2,
@@ -189,7 +189,7 @@ test("a v2 person is published with business details and the signal names", () =
     signalType: "Comment",
     signalDate: "2026-11-28",
     signalSummary: "Commented on a competitor post about payroll",
-    competitorName: "Rival",
+    vendorName: "Rival",
     isHistoric: false
   });
   assertBusinessOnly(person, "person");
@@ -374,7 +374,7 @@ test("whats_changed reads only account fields and names no person", async () => 
   }
 });
 
-// ── Target accounts and tracked competitors ─────────────────────────────────
+// ── Target accounts and vendors ─────────────────────────────────
 
 test("target accounts are listed, added and removed over v2", async () => {
   const storedAccount = {
@@ -502,13 +502,13 @@ test("job changes are read over v2 with the page link under a neutral name", asy
   assertBusinessOnly(result, "job changes");
 });
 
-test("tracked competitors are read over v2", async () => {
+test("vendors are read over v2", async () => {
   const { client } = fakeLetterbox({
-    "GET /api/v2/tracked-competitors": envelope({
-      tracked_competitors: [
+    "GET /api/v2/vendors": envelope({
+      vendors: [
         {
-          competitor_domain: "rival.com",
-          competitor_name: "Rival",
+          vendor_domain: "rival.com",
+          vendor_name: "Rival",
           monitored_profiles: [
             {
               profile_type: "company",
@@ -519,13 +519,11 @@ test("tracked competitors are read over v2", async () => {
       ]
     })
   });
-  const result = JSON.parse(
-    await toolHandlers.list_tracked_competitors(client, {})
-  );
-  assert.deepEqual(result.tracked_competitors, [
+  const result = JSON.parse(await toolHandlers.list_vendors(client, {}));
+  assert.deepEqual(result.vendors, [
     {
-      competitor_domain: "rival.com",
-      competitor_name: "Rival",
+      vendor_domain: "rival.com",
+      vendor_name: "Rival",
       monitored_profiles: [
         {
           profile_type: "company",

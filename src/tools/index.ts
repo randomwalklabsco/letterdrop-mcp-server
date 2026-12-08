@@ -66,10 +66,10 @@ import {
   TargetAccountJobChangesSchema
 } from "./target-account-job-changes.js";
 import {
-  trackedCompetitorsListTool,
-  handleTrackedCompetitorsList,
-  TrackedCompetitorsListSchema
-} from "./tracked-competitors-list.js";
+  vendorsListTool,
+  handleVendorsList,
+  VendorsListSchema
+} from "./vendors-list.js";
 import {
   getKnowledgeBaseBuyerFiltersTool,
   handleGetKnowledgeBaseBuyerFilters,
@@ -117,7 +117,7 @@ export const readOnlyToolNames = new Set<string>([
   "export_audience",
   "list_target_accounts",
   "get_target_account_job_changes",
-  "list_tracked_competitors",
+  "list_vendors",
   "get_knowledge_base_buyer_filters",
   "get_knowledge_base_company_context",
   "list_workspaces"
@@ -140,7 +140,7 @@ const toolTitles: Record<string, string> = {
   add_target_accounts: "Add Target Accounts",
   remove_target_accounts: "Remove Target Accounts",
   get_target_account_job_changes: "Get Target Account Job Changes",
-  list_tracked_competitors: "List Tracked Competitors",
+  list_vendors: "List Vendors",
   get_knowledge_base_buyer_filters: "Get Buyer Filters",
   update_knowledge_base_buyer_filters: "Update Buyer Filters",
   get_knowledge_base_company_context: "Get Company Context",
@@ -244,7 +244,7 @@ const baseTools = [
   targetAccountsAddTool,
   targetAccountsRemoveTool,
   targetAccountJobChangesTool,
-  trackedCompetitorsListTool,
+  vendorsListTool,
   getKnowledgeBaseBuyerFiltersTool,
   updateKnowledgeBaseBuyerFiltersTool,
   getKnowledgeBaseCompanyContextTool,
@@ -270,7 +270,7 @@ export const toolHandlers = {
   add_target_accounts: handleTargetAccountsAdd,
   remove_target_accounts: handleTargetAccountsRemove,
   get_target_account_job_changes: handleTargetAccountJobChanges,
-  list_tracked_competitors: handleTrackedCompetitorsList,
+  list_vendors: handleVendorsList,
   get_knowledge_base_buyer_filters: handleGetKnowledgeBaseBuyerFilters,
   update_knowledge_base_buyer_filters: handleUpdateKnowledgeBaseBuyerFilters,
   get_knowledge_base_company_context: handleGetKnowledgeBaseCompanyContext,
@@ -294,7 +294,7 @@ export const toolSchemas = {
   add_target_accounts: TargetAccountsAddSchema,
   remove_target_accounts: TargetAccountsRemoveSchema,
   get_target_account_job_changes: TargetAccountJobChangesSchema,
-  list_tracked_competitors: TrackedCompetitorsListSchema,
+  list_vendors: VendorsListSchema,
   get_knowledge_base_buyer_filters: GetKnowledgeBaseBuyerFiltersSchema,
   update_knowledge_base_buyer_filters: UpdateKnowledgeBaseBuyerFiltersSchema,
   get_knowledge_base_company_context: GetKnowledgeBaseCompanyContextSchema,
