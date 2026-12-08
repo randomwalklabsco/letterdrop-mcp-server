@@ -14,7 +14,8 @@ import {
   toCompetitorAnalyticsQuery,
   toCompetitorApiV2AccountsQuery,
   toCompetitorApiV2FilterParams,
-  toCompetitorSummary
+  toCompetitorSummary,
+  withVendorFieldNames
 } from "../dist/client/competitor-monitoring-v2.js";
 
 // The competitor tools read the published API v2, which speaks the
@@ -52,8 +53,8 @@ const V2_ACCOUNT = {
   company_name: "Acme",
   company_domain: "acme.com",
   company_hq_country: "US",
-  account_competitors: "HubSpot, G2",
-  account_competitor_cycle_stage: "Early Stage",
+  account_vendors: "HubSpot, G2",
+  account_vendor_cycle_stage: "Early Stage",
   account_priority: "High",
   account_signal_freshness: "Recent",
   account_icp_fit: true,
@@ -94,8 +95,8 @@ const V2_ACCOUNT = {
           signal_freshness: "Recent",
           signal_date: "2026-10-28",
           signal_recorded_date: "2026-10-28",
-          competitor_name: "HubSpot",
-          competitor_rep_title: "AE"
+          vendor_name: "HubSpot",
+          vendor_rep_title: "AE"
         }
       ]
     }
@@ -133,9 +134,9 @@ test("translates the tools' filter vocabulary into v2's parameters and values", 
     last_activity_within_days: 30
   });
   assert.deepEqual(pairs, [
-    ["account_competitors", "Common Room, Inc."],
-    ["account_competitor_cycle_stage", "Early Stage"],
-    ["account_competitor_cycle_stage", "Historical"],
+    ["account_vendors", "Common Room, Inc."],
+    ["account_vendor_cycle_stage", "Early Stage"],
+    ["account_vendor_cycle_stage", "Historical"],
     ["account_priority", "High"],
     ["account_priority", "Nurture"],
     ["crm_latest_opp_stage", "Discovery"],
@@ -434,7 +435,7 @@ test("summary reads every analytics metric, the first alone, and merges them", a
       data: {
         object: "account",
         keys: [
-          { key: "account_competitors", values: ["HubSpot"] },
+          { key: "account_vendors", values: ["HubSpot"] },
           { key: "crm_latest_opp_stage", values: ["Discovery"] },
           { key: "crm_account_owner_name", values: ["Ann"] },
           {
@@ -899,4 +900,61 @@ test("viewed_ads false is not a filter, and a row without ads reads as not viewe
   assert.equal(row.viewedAds, false);
   assert.equal(row.adsLastShownAt, null);
   assert.equal(row.adImpressions, 0);
+});
+
+// GET-10973 — v2 renamed competitor_* to vendor_*. A server without the rename
+// sends only the earlier names; every v2 response is read under the current ones.
+test("an earlier server's competitor_* fields are read under their vendor_* names", () => {
+  const earlier = {
+    data: {
+      accounts: [
+        {
+          account_competitors: "HubSpot, G2",
+          account_competitor_cycle_stage: "Late Stage",
+          account_competitor_cycle_reason: "Pricing review",
+          account_confirmed_competitor: "HubSpot - Source: https://x",
+          job_postings: { competitors_mentioned: ["HubSpot"] },
+          contacts: [
+            { signals: [{ competitor_name: "HubSpot", competitor_rep_title: "AE" }] }
+          ]
+        }
+      ],
+      keys: [{ key: "contacts.signals.competitor_name", values: ["HubSpot"] }]
+    }
+  };
+  const read = withVendorFieldNames(earlier).data;
+  const [account] = read.accounts;
+  assert.equal(account.account_vendors, "HubSpot, G2");
+  assert.equal(account.account_vendor_cycle_stage, "Late Stage");
+  assert.equal(account.account_vendor_cycle_reason, "Pricing review");
+  assert.equal(account.account_confirmed_vendor, "HubSpot - Source: https://x");
+  assert.deepEqual(account.job_postings.vendors_mentioned, ["HubSpot"]);
+  assert.equal(account.contacts[0].signals[0].vendor_name, "HubSpot");
+  assert.equal(account.contacts[0].signals[0].vendor_rep_title, "AE");
+  assert.equal(read.keys[0].key, "contacts.signals.vendor_name");
+  // A current server's value is never overwritten by the earlier name.
+  assert.equal(
+    withVendorFieldNames({ account_vendors: "A", account_competitors: "B" })
+      .account_vendors,
+    "A"
+  );
+  assert.deepEqual(fromCompetitorApiV2Account(account).competitors, ["HubSpot", "G2"]);
+});
+
+test("LetterboxClient applies the vendor names to v2 responses only", async () => {
+  const client = new LetterboxClient({
+    apiUrl: "http://letterbox.test",
+    accessToken: "token"
+  });
+  client.client.defaults.adapter = async (config) => ({
+    data: { account_competitors: "HubSpot" },
+    status: 200,
+    statusText: "OK",
+    headers: {},
+    config
+  });
+  const v2 = await client.client.get("/api/v2/accounts");
+  assert.equal(v2.data.account_vendors, "HubSpot");
+  const v1 = await client.client.get("/api/v1/tracked-competitors");
+  assert.equal(v1.data.account_vendors, undefined);
 });

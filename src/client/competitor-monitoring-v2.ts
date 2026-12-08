@@ -3,7 +3,7 @@
  * Competitor Monitoring API v2 (/api/v2/accounts, /contacts, /analytics/…),
  * the same API customers' agents call directly.
  *
- * v2 speaks the vocabulary of the New Competitor Deal webhook (account_*,
+ * v2 speaks the vocabulary of the New Vendor Deal webhook (account_*,
  * contact_*, signal_*, crm_* … with Title-Case values). The tools' own
  * contract (their snake_case arguments and the camelCase JSON they return) is
  * unchanged, so this module is the translation between the two:
@@ -23,6 +23,41 @@ import {
   normalizeAttributionValue,
   normalizeAttributionValues
 } from "./attribution-labels.js";
+
+// GET-10973 — v2 renamed its "competitor" fields to "vendor" (vendors in your
+// category). Both names are sent by a server with the rename; one without it
+// sends only the earlier name. LetterboxClient runs every v2 response through
+// withVendorFieldNames, so this package reads only the current names and
+// works against either.
+export const V2_VENDOR_FIELD_RENAMES: Record<string, string> = {
+  competitor_name: "vendor_name",
+  competitor_rep_title: "vendor_rep_title",
+  account_competitors: "account_vendors",
+  account_competitor_cycle_stage: "account_vendor_cycle_stage",
+  account_competitor_cycle_reason: "account_vendor_cycle_reason",
+  account_confirmed_competitor: "account_confirmed_vendor",
+  competitors_mentioned: "vendors_mentioned"
+};
+
+/** A v2 response with every earlier vendor field also under its current name. */
+export function withVendorFieldNames<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(withVendorFieldNames) as T;
+  if (!value || typeof value !== "object") return value;
+  const result: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+    result[key] = withVendorFieldNames(child);
+  }
+  for (const [earlier, current] of Object.entries(V2_VENDOR_FIELD_RENAMES)) {
+    if (earlier in result && !(current in result)) result[current] = result[earlier];
+  }
+  // A /fields entry names its key as a value: { key: "account_competitors" }.
+  if (typeof result.key === "string") {
+    const leaf = result.key.split(".").pop() as string;
+    const current = V2_VENDOR_FIELD_RENAMES[leaf];
+    if (current) result.key = `${result.key.slice(0, -leaf.length)}${current}`;
+  }
+  return result as T;
+}
 
 type Row = Record<string, unknown>;
 export type QueryPairs = Array<[string, string]>;
@@ -93,9 +128,9 @@ export function toCompetitorApiV2FilterParams(
   const add = (name: string, values: string[]) =>
     values.forEach((value) => pairs.push([name, value]));
 
-  add("account_competitors", asList(filters.competitors));
+  add("account_vendors", asList(filters.competitors));
   add(
-    "account_competitor_cycle_stage",
+    "account_vendor_cycle_stage",
     unique(asList(filters.stages).map((stage) => STAGE_LABELS[stage] || stage))
   );
   add(
@@ -547,8 +582,8 @@ function fromSignal(signal: Row): Row {
   const kind = toEngagementKind(text(signal.signal_type));
   return {
     activityId: text(signal.signal_id),
-    jobTitle: text(signal.competitor_rep_title),
-    companyName: text(signal.competitor_name),
+    jobTitle: text(signal.vendor_rep_title),
+    companyName: text(signal.vendor_name),
     ...kind,
     postUrl: text(signalContentSourceUrlOf(signal)),
     activityOn:
@@ -589,16 +624,16 @@ function fromContact(contact: Row, account: Row): Row {
     engagedWith: latest
       ? {
           name: "",
-          jobTitle: text(latest.competitor_rep_title),
-          companyName: text(latest.competitor_name),
+          jobTitle: text(latest.vendor_rep_title),
+          companyName: text(latest.vendor_name),
           ...toEngagementKind(text(latest.signal_type))
         }
       : { name: "", jobTitle: "", companyName: "" },
     competitors: isEngaged
       ? unique(
-          signals.map((signal) => text(signal.competitor_name)).filter(Boolean)
+          signals.map((signal) => text(signal.vendor_name)).filter(Boolean)
         )
-      : splitCompetitors(account.account_competitors),
+      : splitCompetitors(account.account_vendors),
     firstEngaged: dateOrNull(contact.contact_first_signal_date),
     lastEngaged: dateOrNull(contact.contact_latest_signal_date),
     lastActivity: latest ? text(latest.signal_summary) : "",
@@ -614,7 +649,7 @@ function fromContact(contact: Row, account: Row): Row {
   };
 }
 
-// account_competitors is comma-joined, as the webhook sends it.
+// account_vendors is comma-joined, as the webhook sends it.
 function splitCompetitors(value: unknown): string[] {
   return text(value)
     .split(", ")
@@ -627,7 +662,7 @@ function fromJobPostingsRollup(rollup: Row): Row {
     status: text(rollup.job_postings_status),
     postingCount: rollup.job_postings_count ?? 0,
     latestPostedAt: dateOrNull(rollup.job_postings_latest_date),
-    competitorsMentioned: rollup.competitors_mentioned || [],
+    competitorsMentioned: rollup.vendors_mentioned || [],
     systemsInUse: rollup.systems_in_use || [],
     relevantInitiatives: rollup.initiatives || []
   };
@@ -635,7 +670,7 @@ function fromJobPostingsRollup(rollup: Row): Row {
 
 /** One v2 Account -> the account row the tools have always returned. */
 export function fromCompetitorApiV2Account(account: Row): Row {
-  const stageLabel = text(account.account_competitor_cycle_stage);
+  const stageLabel = text(account.account_vendor_cycle_stage);
   const hasOpenOpp = account.crm_has_open_opp;
   return {
     companyKey: text(account.account_id),
@@ -650,7 +685,7 @@ export function fromCompetitorApiV2Account(account: Row): Row {
     crmCompanies: account.crm_account_url
       ? [{ primary: true, url: text(account.crm_account_url) }]
       : [],
-    competitors: splitCompetitors(account.account_competitors),
+    competitors: splitCompetitors(account.account_vendors),
     priority: text(account.account_priority).toLowerCase(),
     isBestFit: account.account_icp_fit === true,
     bestFitReasoning: text(account.account_icp_fit_reason),
@@ -664,11 +699,11 @@ export function fromCompetitorApiV2Account(account: Row): Row {
       typeof account.account_ad_impressions === "number"
         ? account.account_ad_impressions
         : 0,
-    confirmedCompetitor: text(account.account_confirmed_competitor) || null,
+    confirmedCompetitor: text(account.account_confirmed_vendor) || null,
     confirmedProject: text(account.account_confirmed_project) || null,
     stage: STAGE_CODES[stageLabel] || "",
     stageLabel,
-    reasoning: text(account.account_competitor_cycle_reason),
+    reasoning: text(account.account_vendor_cycle_reason),
     estimatedRenewalDate: dateOrNull(account.account_estimated_renewal_date),
     optimalOutreachDate: dateOrNull(account.account_optimal_outreach_date),
     evaluatingVendorsConfirmation:
@@ -795,7 +830,7 @@ function fromFieldDirectory(data: Row): Row {
       status
     })),
     availableDealOwners: valuesOf("crm_account_owner_name"),
-    trackedCompetitorDomains: valuesOf("account_competitors"),
+    trackedCompetitorDomains: valuesOf("account_vendors"),
     customColumnOptions: Object.fromEntries(
       customFields.map((field) => [text(field.key), field.values || []])
     ),
@@ -1055,7 +1090,7 @@ export function toCompetitorAccountDetailsResponse({
               title: text(posting.job_title),
               url: text(posting.job_url),
               datePosted: dateOrNull(posting.job_posted_date),
-              competitorsMentioned: posting.competitors_mentioned || [],
+              competitorsMentioned: posting.vendors_mentioned || [],
               systemsInUse: posting.systems_in_use || [],
               initiatives: posting.initiatives || []
             })
