@@ -442,7 +442,7 @@ export class LetterboxClient {
     };
   }
 
-  // ── Engagements and workflows (GET-10953) ───────────────────────────────
+  // ── Team activity and workflows ───────────────────────────────────────────
 
   async listEngagements(query: QueryPairs): Promise<{
     engagements: Row[];
