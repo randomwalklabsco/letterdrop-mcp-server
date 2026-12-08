@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  CompetitorMonitoringTableSchema,
   handleCompetitorMonitoringTable,
   competitorMonitoringTableTool
 } from "../dist/tools/competitor-monitoring-table.js";
@@ -187,18 +188,18 @@ test("honors an explicit lightweight include selection", async () => {
 // The attribution vocabulary. The table answers two
 // different questions that are easy to conflate: WHEN a meeting happened (the
 // dates) and WHY (the verdict). A reader with only the dates infers causation
-// from ordering, which is exactly the inference `competitive_deal` exists to
+// from ordering, which is exactly the inference `heads_up` exists to
 // block — so the terms have to be defined in the tool description, not merely
 // returned in the payload.
 test("defines every attribution term the table can return", () => {
   const description = competitorMonitoringTableTool.description;
 
   for (const term of [
-    "direct_reply",
-    "driven",
-    "assisted",
-    "detected",
-    "competitive_deal",
+    "sourced_direct",
+    "sourced_inbound",
+    "influenced",
+    "spotted_early",
+    "heads_up",
     "pending_analysis"
   ]) {
     assert.ok(
@@ -213,7 +214,7 @@ test("defines every attribution term the table can return", () => {
   // Only two labels credit us; the other three must never be read as sourced.
   assert.match(
     description,
-    /never report assisted or detected as sourced pipeline/i
+    /never report influenced or spotted_early as sourced pipeline/i
   );
   // priorRecentOutreach is tri-state, and null is the trap.
   assert.match(description, /NULL when we could not look at all/);
@@ -224,18 +225,40 @@ test("offers the attribution filter with the folded vocabulary", () => {
 
   assert.ok(properties.attribution, "attribution filter is not offered");
   assert.deepEqual(properties.attribution.items.enum, [
+    "sourced_direct",
+    "sourced_inbound",
+    "influenced",
+    "spotted_early",
+    "heads_up",
+    // The two COVERAGE values fold into one selectable bucket — the difference
+    // between "not scored yet" and "nothing to score" is about OUR data.
+    "not_attributed",
+    // GET-10991 — the pre-rename names stay accepted.
     "direct_reply",
     "driven",
     "assisted",
     "detected",
-    "competitive_deal",
-    // The two COVERAGE values fold into one selectable bucket — the difference
-    // between "not scored yet" and "nothing to score" is about OUR data.
-    "not_attributed"
+    "competitive_deal"
   ]);
   // pending_analysis is a real stored label but NOT a filter value.
   assert.equal(
     properties.attribution.items.enum.includes("pending_analysis"),
+    false
+  );
+});
+
+// GET-10991 — the schema itself accepts the old names (a saved prompt may
+// still send them) and rejects anything else.
+test("the table schema accepts old and new attribution values", () => {
+  assert.equal(
+    CompetitorMonitoringTableSchema.safeParse({
+      attribution: ["direct_reply", "sourced_direct"]
+    }).success,
+    true
+  );
+  assert.equal(
+    CompetitorMonitoringTableSchema.safeParse({ attribution: ["sourced"] })
+      .success,
     false
   );
 });
@@ -247,11 +270,33 @@ test("forwards the attribution filter to the backend", async () => {
   });
 
   await handleCompetitorMonitoringTable(client, {
-    attribution: ["direct_reply", "not_attributed"]
+    attribution: ["sourced_direct", "not_attributed"]
   });
 
   assert.deepEqual(calls[0].filters.attribution, [
-    "direct_reply",
+    "sourced_direct",
+    "not_attributed"
+  ]);
+});
+
+test("maps pre-rename attribution values before calling the backend (GET-10991)", async () => {
+  const { calls, client } = createClient({
+    success: true,
+    data: { accounts: [], totalRecords: 0, limit: 25, offset: 0 }
+  });
+
+  await handleCompetitorMonitoringTable(client, {
+    attribution: [
+      "direct_reply",
+      "sourced_direct",
+      "competitive_deal",
+      "not_attributed"
+    ]
+  });
+
+  assert.deepEqual(calls[0].filters.attribution, [
+    "sourced_direct",
+    "heads_up",
     "not_attributed"
   ]);
 });
@@ -328,11 +373,15 @@ test("passes a preset through and rejects an unknown one", async () => {
     accounts: []
   });
 
-  await handleCompetitorMonitoringTable(client, { preset: "competitive_deals" });
+  await handleCompetitorMonitoringTable(client, {
+    preset: "competitive_deals"
+  });
 
   assert.equal(calls[0].filters.preset, "competitive_deals");
   assert.equal(
-    toolSchemas.get_competitor_monitoring_table.safeParse({ preset: "advertising" }).success,
+    toolSchemas.get_competitor_monitoring_table.safeParse({
+      preset: "advertising"
+    }).success,
     false
   );
 });
