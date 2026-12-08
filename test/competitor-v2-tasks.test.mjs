@@ -49,6 +49,9 @@ import {
 const NOW = Date.parse("2026-11-25T12:00:00.000Z");
 const daysBefore = (days) =>
   new Date(NOW - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+// For handlers that read the real clock (find_accounts uses Date.now()).
+const daysBeforeToday = (days) =>
+  new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 // Answers every request in-process through an axios adapter, so the real
 // client (envelope handling, errors, the /api/v2 prefix) is under test too.
@@ -480,7 +483,7 @@ test("find_accounts is compact by default and adds work_status", async () => {
         account("acme", {
           contacts: undefined,
           buying_committee: undefined,
-          outreach_last_date: daysBefore(2)
+          outreach_last_date: daysBeforeToday(2)
         })
       ]
     },
