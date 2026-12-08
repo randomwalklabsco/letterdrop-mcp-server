@@ -883,6 +883,28 @@ test("the extended server's offset and publication_id are refused, not dropped",
   assert.equal(calls.length, 0);
 });
 
+test("the extended server's defaults, offset 0 and no publication_id, still read page 1", async () => {
+  const { client, calls } = fakeLetterbox({
+    "GET /api/v2/engagements": envelope(
+      { engagements: [] },
+      { pagination: { total: 0, has_more: false, next_cursor: null } }
+    )
+  });
+  for (const args of [
+    { offset: 0 },
+    { offset: "0" },
+    { offset: null, publication_id: null },
+    { publication_id: "" }
+  ]) {
+    await toolHandlers.get_activity_leads(
+      client,
+      toolSchemas.get_activity_leads.parse(args)
+    );
+  }
+  assert.equal(calls.length, 4);
+  for (const call of calls) assert.deepEqual(queryOf(call), {});
+});
+
 test("a workflow and one person's run are read over v2", async () => {
   const workflow = {
     workflow_id: "wf1",
@@ -904,6 +926,8 @@ test("a workflow and one person's run are read over v2", async () => {
     contact_name: "Jane Doe",
     [NETWORK_KEY]: "https://example.com/in/janedoe",
     run_status: "Completed",
+    run_last_step:
+      "AI Question (Not satisfied: the lead's email jane@gmail.com is not a work address)",
     steps: [
       {
         step_id: "n2",
@@ -922,7 +946,11 @@ test("a workflow and one person's run are read over v2", async () => {
           "Email available: jane@gmail.com",
           "Email available: jane@yahoo.co.uk",
           "Phone available: +1 (415) 555-0100",
-          "Checked 2026-11-24 10:00"
+          "Checked 2026-11-24 10:00",
+          "Company size: 5001-10000",
+          "Ran on 24-11-2026 10:00",
+          "Found on 2026-11-24 (415) 555-0199",
+          "Post: https://www.linkedin.com/feed/update/urn:li:activity:7212345678901234567/"
         ]
       }
     ]
@@ -947,8 +975,16 @@ test("a workflow and one person's run are read over v2", async () => {
     "Email available: [email hidden]",
     "Email available: [email hidden]",
     "Phone available: [phone hidden]",
-    "Checked 2026-11-24 10:00"
+    "Checked 2026-11-24 10:00",
+    "Company size: 5001-10000",
+    "Ran on 24-11-2026 10:00",
+    "Found on 2026-11-24 [phone hidden]",
+    "Post: https://www.linkedin.com/feed/update/urn:li:activity:7212345678901234567/"
   ]);
+  assert.equal(
+    gotRun.run_last_step,
+    "AI Question (Not satisfied: the lead's email [email hidden] is not a work address)"
+  );
   assert.equal(gotRun.steps[1].step_reason, "Work email jane@acme.com");
   assert.doesNotMatch(JSON.stringify(gotRun), /555-0100/);
   assert.equal(gotRun.contact_profile_url, "https://example.com/in/janedoe");

@@ -165,13 +165,24 @@ export const ActivityLeadsSchema = z.object({
 
 export type ActivityLeadsInput = z.infer<typeof ActivityLeadsSchema>;
 
+function isAbsentOrDefault(
+  value: unknown,
+  defaults: unknown[] = []
+): boolean {
+  if (value === undefined || value === null) return true;
+  if (typeof value === "string" && value.trim() === "") return true;
+  return defaults.includes(typeof value === "string" ? value.trim() : value);
+}
+
 export function toEngagementsQuery(args: ActivityLeadsInput): QueryPairs {
-  if (args.offset !== undefined) {
+  // The extended server's defaults (offset 0, no publication_id) read page 1
+  // of the active workspace, which is what this does, so they are accepted.
+  if (!isAbsentOrDefault(args.offset, [0, "0"])) {
     throw new Error(
       "offset is no longer supported: page with cursor, passing pagination.next_cursor from the previous call."
     );
   }
-  if (args.publication_id !== undefined) {
+  if (!isAbsentOrDefault(args.publication_id)) {
     throw new Error(
       "publication_id is no longer supported: this reads the active workspace. Call list_workspaces, then set_active_workspace to read another."
     );

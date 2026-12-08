@@ -25,10 +25,37 @@ export type GetWorkflowLeadExecutionInput = z.infer<
 >;
 
 const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}/gi;
-// A run of 9+ digits with phone punctuation. Dates and times have fewer
-// digits per run, so "2026-11-24 10:00" is left alone.
-const PHONE_PATTERN = /\+?\(?\d[\d\s().-]{7,}\d/g;
-const DATE_LIKE = /^\d{4}-\d{2}-\d{2}/;
+const URL_PATTERN = /\b(?:https?|wss?):\/\/\S+/gi;
+// A run of 9+ digits with phone punctuation that is not part of a word, an id
+// or a path ("dm_lead_1754974531268", ".../activity:7212.../"), and does not
+// run into a time ("24-11-2026 10:00" stops before ":00").
+const PHONE_PATTERN = /(?<![\w/])\+?\(?\d[\d\s().-]{7,}\d(?![\w:/])/g;
+const LEADING_DATE = /^\d{4}-\d{2}-\d{2}\s*/;
+// "5001-10000" is a company size and a bare 16+ digit run is an id (a phone
+// number has at most 15 digits), so neither is a phone number.
+const PLAIN_RANGE = /^\d{1,6}-\d{1,6}$/;
+const LONG_ID = /^\d{16,}$/;
+
+function hidePhoneNumber(match: string): string {
+  // "2026-11-24 (415) 555-0100": keep the date, check what follows it.
+  const date = (match.match(LEADING_DATE) || [""])[0];
+  const rest = match.slice(date.length);
+  const isPhone =
+    rest.replace(/\D/g, "").length >= 9 &&
+    !PLAIN_RANGE.test(rest) &&
+    !LONG_ID.test(rest);
+  return isPhone ? `${date}[phone hidden]` : match;
+}
+
+// URLs are left whole: their long digit runs are post and object ids.
+function hidePhoneNumbers(line: string): string {
+  return line
+    .split(new RegExp(`(${URL_PATTERN.source})`, "i"))
+    .map((part, index) =>
+      index % 2 === 1 ? part : part.replace(PHONE_PATTERN, hidePhoneNumber)
+    )
+    .join("");
+}
 
 /**
  * A run log line holds whatever the step wrote, e.g. Get contact info's
@@ -38,15 +65,11 @@ const DATE_LIKE = /^\d{4}-\d{2}-\d{2}/;
  */
 export function toBusinessOnlyRunText(value: unknown): unknown {
   if (typeof value !== "string") return value;
-  return value
-    .replace(EMAIL_PATTERN, (address) =>
+  return hidePhoneNumbers(
+    value.replace(EMAIL_PATTERN, (address) =>
       businessEmailOf(address) ? address : "[email hidden]"
     )
-    .replace(PHONE_PATTERN, (match) =>
-      match.replace(/\D/g, "").length >= 9 && !DATE_LIKE.test(match)
-        ? "[phone hidden]"
-        : match
-    );
+  );
 }
 
 function toBusinessOnlyStep(step: Row): Row {
@@ -67,9 +90,15 @@ export async function handleGetWorkflowLeadExecution(
   const run: Row = toPublishedRecord(
     await client.lookupWorkflowRun(args.workflow_id, args.lead)
   );
-  const published = Array.isArray(run.steps)
-    ? { ...run, steps: run.steps.map(toBusinessOnlyStep) }
-    : run;
+  // run_last_step carries an AI Question filter's reasoning when it stops
+  // someone, so it is scrubbed like step text.
+  const published: Row = {
+    ...run,
+    run_last_step: toBusinessOnlyRunText(run.run_last_step)
+  };
+  if (Array.isArray(run.steps)) {
+    published.steps = run.steps.map(toBusinessOnlyStep);
+  }
   return JSON.stringify(published, null, 2);
 }
 
