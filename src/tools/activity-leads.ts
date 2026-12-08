@@ -19,6 +19,9 @@ const ACTIVITY_TYPES = [
   "follower",
   "organization_follower",
   "connection_accepted",
+  // The names rows come back with (engagement_type).
+  "follow",
+  "company_follow",
   // Aliases the extended server accepted.
   "liked_ads",
   "followed_company"
@@ -34,12 +37,89 @@ export const ENGAGEMENT_TYPE_OF: Record<
   comment: "comment",
   profile_view: "profile_view",
   follower: "follow",
+  follow: "follow",
   organization_follower: "company_follow",
+  company_follow: "company_follow",
   followed_company: "company_follow",
   connection_accepted: "connection_accepted"
 };
 
 const stringList = z.array(z.string().min(1)).optional();
+
+/** The seniorities the API filters on. */
+export const SENIORITY_VALUES = [
+  "Individual Contributor",
+  "Manager",
+  "Director",
+  "Vice President",
+  "CXO",
+  "Owner / Partner"
+] as const;
+
+const SENIORITY_BY_LOWERCASE: Record<string, string> = {
+  ...Object.fromEntries(
+    SENIORITY_VALUES.map((value) => [value.toLowerCase(), value])
+  ),
+  "owner/partner": "Owner / Partner",
+  "owner partner": "Owner / Partner"
+};
+
+/** The company size buckets the API filters on. */
+export const COMPANY_SIZE_VALUES = [
+  "1-10",
+  "11-50",
+  "51-200",
+  "201-500",
+  "501-1000",
+  "1001-5000",
+  "5001-10000",
+  "10001+"
+] as const;
+
+const uniqueIgnoringCase = (values: string[]) => {
+  const seen = new Set<string>();
+  return values.filter((value) => {
+    const key = value.toLowerCase();
+    if (!value || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
+/**
+ * As the extended server did: a seniority the API knows is a seniority
+ * (any case); anything else ("VP", "C-Level") is matched as a job title.
+ */
+export function splitSenioritiesAndJobTitles(
+  seniorities: string[] = [],
+  jobTitles: string[] = []
+): { seniorities: string[]; jobTitles: string[] } {
+  const known: string[] = [];
+  const asJobTitles: string[] = [];
+  seniorities.forEach((value) => {
+    const trimmed = value.trim();
+    if (!trimmed) return;
+    const seniority = SENIORITY_BY_LOWERCASE[trimmed.toLowerCase()];
+    if (seniority) known.push(seniority);
+    else asJobTitles.push(trimmed);
+  });
+  return {
+    seniorities: uniqueIgnoringCase(known),
+    jobTitles: uniqueIgnoringCase(
+      [...jobTitles, ...asJobTitles].map((title) => title.trim())
+    )
+  };
+}
+
+/**
+ * end_date covers the whole day: a bare YYYY-MM-DD is sent as that day's last
+ * millisecond (UTC), so the end day's activity is included.
+ */
+export function toInclusiveEndDate(endDate: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(endDate.trim())
+    ? `${endDate.trim()}T23:59:59.999Z`
+    : endDate;
+}
 
 export const ActivityLeadsSchema = z.object({
   start_date: z
@@ -49,16 +129,22 @@ export const ActivityLeadsSchema = z.object({
   end_date: z
     .string()
     .optional()
-    .describe("Only activity on or before this date (YYYY-MM-DD)"),
+    .describe(
+      "Only activity on or before this date (YYYY-MM-DD), the whole day included"
+    ),
   activity_types: z.array(z.enum(ACTIVITY_TYPES)).optional(),
   job_titles: stringList.describe("Only people whose job title matches"),
-  seniorities: stringList.describe("Only people at these seniorities"),
+  seniorities: stringList.describe(
+    `Only people at these seniorities: ${SENIORITY_VALUES.join(", ")}. Any other value is matched as a job title.`
+  ),
   industries: stringList.describe(
     "Only people at companies in these industries"
   ),
   locations: stringList.describe("Only people in these countries"),
   hq_locations: stringList.describe("Only companies headquartered here"),
-  company_sizes: stringList.describe("Only companies of these sizes"),
+  company_sizes: stringList.describe(
+    `Only companies of these sizes: ${COMPANY_SIZE_VALUES.join(", ")}`
+  ),
   limit: z
     .number()
     .int()
@@ -69,24 +155,45 @@ export const ActivityLeadsSchema = z.object({
   cursor: z
     .string()
     .optional()
-    .describe("pagination.next_cursor from the previous call")
+    .describe("pagination.next_cursor from the previous call"),
+  // The extended server's arguments, kept only to refuse them with a pointer
+  // to what replaced them: dropping them silently would repeat page 1, or
+  // read another workspace than the one asked for.
+  offset: z.unknown().optional(),
+  publication_id: z.unknown().optional()
 });
 
 export type ActivityLeadsInput = z.infer<typeof ActivityLeadsSchema>;
 
 export function toEngagementsQuery(args: ActivityLeadsInput): QueryPairs {
+  if (args.offset !== undefined) {
+    throw new Error(
+      "offset is no longer supported: page with cursor, passing pagination.next_cursor from the previous call."
+    );
+  }
+  if (args.publication_id !== undefined) {
+    throw new Error(
+      "publication_id is no longer supported: this reads the active workspace. Call list_workspaces, then set_active_workspace to read another."
+    );
+  }
   const query: QueryPairs = [];
   const add = (name: string, values: string[] = []) =>
     values.forEach((value) => query.push([name, value]));
+  const { seniorities, jobTitles } = splitSenioritiesAndJobTitles(
+    args.seniorities,
+    args.job_titles
+  );
   if (args.start_date) query.push(["start_date", args.start_date]);
-  if (args.end_date) query.push(["end_date", args.end_date]);
+  if (args.end_date) {
+    query.push(["end_date", toInclusiveEndDate(args.end_date)]);
+  }
   add("engagement_type", [
     ...new Set(
       (args.activity_types || []).map((type) => ENGAGEMENT_TYPE_OF[type])
     )
   ]);
-  add("contact_job_titles", args.job_titles);
-  add("contact_seniorities", args.seniorities);
+  add("contact_job_titles", jobTitles);
+  add("contact_seniorities", seniorities);
   add("company_industries", args.industries);
   add("contact_countries", args.locations);
   add("company_hq_countries", args.hq_locations);
@@ -139,7 +246,7 @@ export async function handleActivityLeads(
 export const activityLeadsTool = {
   name: "get_activity_leads",
   description:
-    "People showing activity on your own team's content and profiles (your people and your company pages), newest first. This is activity toward your team, not a competitor signal. Each row has the person (business details only), their company, engagement_type and engagement_date; engaged_with_name and post_url say which of your people or pages and which piece of content it was, and comment_text carries the text the person wrote, when there is one. Omit activity_types for every type; activity_types ['connection_accepted'] with start_date/end_date lists the accepted invitations in a window. Page with cursor; pagination.total is the full count.",
+    "People showing activity on your own team's content and profiles (your people and your company pages), newest first. This is activity toward your team, not a competitor signal. Each row has the person (business details only), their company, engagement_type and engagement_date; engaged_with_name and post_url say which of your people or pages and which piece of content it was, and comment_text carries the text the person wrote, when there is one. Omit activity_types for every type; activity_types ['connection_accepted'] with start_date/end_date lists the accepted invitations in a window. Page with cursor (pagination.next_cursor; there is no offset); pagination.total is the full count.",
   inputSchema: {
     type: "object",
     properties: {
@@ -149,13 +256,14 @@ export const activityLeadsTool = {
       },
       end_date: {
         type: "string",
-        description: "Only activity on or before this date (YYYY-MM-DD)"
+        description:
+          "Only activity on or before this date (YYYY-MM-DD), the whole day included"
       },
       activity_types: {
         type: "array",
         items: { type: "string", enum: [...ACTIVITY_TYPES] },
         description:
-          "Activity type codes, as the API names them. liked_ads and followed_company are older aliases of like and organization_follower."
+          "Activity types. Rows report engagement_type, where follower comes back as follow and organization_follower as company_follow (both names are accepted here); the others keep their name. liked_ads and followed_company are older aliases of like and company_follow."
       },
       job_titles: {
         type: "array",
@@ -165,7 +273,7 @@ export const activityLeadsTool = {
       seniorities: {
         type: "array",
         items: { type: "string" },
-        description: "Only people at these seniorities"
+        description: `Only people at these seniorities: ${SENIORITY_VALUES.join(", ")} (any case). Any other value, e.g. VP, is matched as a job title. People with no known seniority are kept.`
       },
       industries: {
         type: "array",
@@ -185,7 +293,7 @@ export const activityLeadsTool = {
       company_sizes: {
         type: "array",
         items: { type: "string" },
-        description: "Only companies of these sizes, e.g. 51-200"
+        description: `Only companies of these employee sizes: ${COMPANY_SIZE_VALUES.join(", ")}`
       },
       limit: {
         type: "number",

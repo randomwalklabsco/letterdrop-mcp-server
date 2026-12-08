@@ -16,7 +16,7 @@ import {
   LetterboxApiError,
   isUnauthorizedError
 } from "../dist/client/letterbox-client.js";
-import { toolHandlers, tools } from "../dist/tools/index.js";
+import { toolHandlers, toolSchemas, tools } from "../dist/tools/index.js";
 import {
   INVALID_TOKEN_DESCRIPTION,
   toToolErrorResult
@@ -835,6 +835,54 @@ test("activity leads are read over v2 with the old argument names", async () => 
   });
 });
 
+test("seniorities the API does not know become job titles; end_date covers the day", async () => {
+  const { client, calls } = fakeLetterbox({
+    "GET /api/v2/engagements": envelope(
+      { engagements: [] },
+      { pagination: { total: 0, has_more: false, next_cursor: null } }
+    )
+  });
+  await toolHandlers.get_activity_leads(client, {
+    start_date: "2026-11-01",
+    end_date: "2026-11-30",
+    activity_types: ["follow", "follower", "company_follow"],
+    seniorities: ["director", "VP", "C-Level", "Owner/Partner"],
+    job_titles: ["Head of Growth"]
+  });
+  await toolHandlers.get_activity_leads(client, {
+    end_date: "2026-11-30T12:00:00Z"
+  });
+  assert.deepEqual(queryOf(calls[0]), {
+    start_date: ["2026-11-01"],
+    end_date: ["2026-11-30T23:59:59.999Z"],
+    engagement_type: ["follow", "company_follow"],
+    contact_job_titles: ["Head of Growth", "VP", "C-Level"],
+    contact_seniorities: ["Director", "Owner / Partner"]
+  });
+  assert.deepEqual(queryOf(calls[1]), { end_date: ["2026-11-30T12:00:00Z"] });
+});
+
+test("the extended server's offset and publication_id are refused, not dropped", async () => {
+  const { client, calls } = fakeLetterbox({});
+  await assert.rejects(
+    () =>
+      toolHandlers.get_activity_leads(
+        client,
+        toolSchemas.get_activity_leads.parse({ offset: 50 })
+      ),
+    /offset is no longer supported.*cursor/
+  );
+  await assert.rejects(
+    () =>
+      toolHandlers.get_activity_leads(
+        client,
+        toolSchemas.get_activity_leads.parse({ publication_id: "p2" })
+      ),
+    /publication_id is no longer supported.*set_active_workspace/
+  );
+  assert.equal(calls.length, 0);
+});
+
 test("a workflow and one person's run are read over v2", async () => {
   const workflow = {
     workflow_id: "wf1",
@@ -863,6 +911,19 @@ test("a workflow and one person's run are read over v2", async () => {
         step_status: "Failed",
         step_reason: "Title is not on the buyer list",
         step_details: []
+      },
+      {
+        step_id: "n3",
+        step_kind: "action",
+        step_status: "Completed",
+        step_status_details: "Contact info retrieved for jane@gmail.com",
+        step_reason: "Work email jane@acme.com",
+        step_details: [
+          "Email available: jane@gmail.com",
+          "Email available: jane@yahoo.co.uk",
+          "Phone available: +1 (415) 555-0100",
+          "Checked 2026-11-24 10:00"
+        ]
       }
     ]
   };
@@ -882,6 +943,14 @@ test("a workflow and one person's run are read over v2", async () => {
     })
   );
   assert.equal(gotRun.steps[0].step_reason, "Title is not on the buyer list");
+  assert.deepEqual(gotRun.steps[1].step_details, [
+    "Email available: [email hidden]",
+    "Email available: [email hidden]",
+    "Phone available: [phone hidden]",
+    "Checked 2026-11-24 10:00"
+  ]);
+  assert.equal(gotRun.steps[1].step_reason, "Work email jane@acme.com");
+  assert.doesNotMatch(JSON.stringify(gotRun), /555-0100/);
   assert.equal(gotRun.contact_profile_url, "https://example.com/in/janedoe");
   assertBusinessOnly(gotRun, "workflow run");
   assert.deepEqual(queryOf(calls[1]), { contact: ["jane@acme.com"] });
