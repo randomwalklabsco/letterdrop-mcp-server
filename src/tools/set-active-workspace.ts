@@ -12,10 +12,16 @@ import {
   type LetterboxClient
 } from "../client/letterbox-client.js";
 
+// A workspace id is a 24-character hex id (letterbox WorkspaceSwitchBodyV2).
+export const WORKSPACE_ID_PATTERN = "^[a-f0-9]{24}$";
+
 export const SetActiveWorkspaceSchema = z.object({
   publication_id: z
     .string()
-    .min(1)
+    .regex(
+      new RegExp(WORKSPACE_ID_PATTERN, "i"),
+      "Use a workspace id from list_workspaces"
+    )
     .describe(
       "The workspace id to switch to. Get valid ids from list_workspaces."
     )
@@ -26,7 +32,14 @@ export type SetActiveWorkspaceInput = z.infer<typeof SetActiveWorkspaceSchema>;
 /** What the user can do about a refused switch, in a sentence. */
 function switchFailureReason(error: Error): string {
   if (error instanceof LetterboxApiError) {
-    if (error.status === 422 && error.code === "invalid_request") {
+    // A 422 whose message names the field is the body failing validation (a
+    // bad id); only the other 422, a connection with no user, needs a
+    // reconnect.
+    if (
+      error.status === 422 &&
+      error.code === "invalid_request" &&
+      !error.message.trim().startsWith("workspace_id:")
+    ) {
       return `${error.message} This connection is not tied to a user (an API key or an older connection), so it cannot switch workspaces. Reconnect Letterdrop and try again.`;
     }
     if (error.status === 404 && error.code === "workspace_not_found") {
@@ -70,6 +83,7 @@ export const setActiveWorkspaceTool = {
     properties: {
       publication_id: {
         type: "string",
+        pattern: WORKSPACE_ID_PATTERN,
         description:
           "The workspace id to switch to. Get valid ids from list_workspaces."
       }

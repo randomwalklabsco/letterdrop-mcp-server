@@ -5,7 +5,12 @@
  */
 import type { LetterboxClient } from "../client/letterbox-client.js";
 import type { QueryPairs } from "../client/api-v2-query.js";
-import type { Row } from "../client/competitor-v2-tasks.js";
+import {
+  addDaysIso,
+  todayIso,
+  toV2FilterPairs,
+  type Row
+} from "../client/competitor-v2-tasks.js";
 import { toPublishedRecord } from "../client/business-contact.js";
 
 export const V2_PAGE_SIZE = 100;
@@ -80,3 +85,34 @@ export const toToolOutput = (value: unknown) =>
   JSON.stringify(toPublishedRecord(value));
 
 export const dataAsOf = (meta: Row) => meta?.data_as_of || "";
+
+/**
+ * The filters an /analytics/* read takes. Analytics take an explicit period,
+ * never a rolling window: a latest_signal_within_days becomes the
+ * latest_signal_after date it means (the later one wins when both are given).
+ * They take no filter[...] either (letterbox AnalyticsQueryV2 is strict), so
+ * row filters are left out (see hasRowFilters).
+ */
+export function toAnalyticsFilterPairs(args: Row): QueryPairs {
+  const pairs = toV2FilterPairs(args).filter(
+    ([name]) =>
+      !/_within_days$|_older_than_days$/.test(name) &&
+      name !== "latest_signal_after" &&
+      !name.startsWith("filter[")
+  );
+  const signalAfterDates = [
+    ...(args.latest_signal_after
+      ? [String(args.latest_signal_after).slice(0, 10)]
+      : []),
+    ...(args.latest_signal_within_days
+      ? [addDaysIso(todayIso(), -args.latest_signal_within_days)]
+      : [])
+  ].sort();
+  const signalAfter = signalAfterDates[signalAfterDates.length - 1];
+  if (signalAfter) pairs.push(["latest_signal_after", signalAfter]);
+  return pairs;
+}
+
+/** True when the caller's filters include row filters analytics cannot take. */
+export const hasRowFilters = (args: Row): boolean =>
+  toV2FilterPairs(args).some(([name]) => name.startsWith("filter["));

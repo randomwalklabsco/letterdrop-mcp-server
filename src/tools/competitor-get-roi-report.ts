@@ -11,16 +11,17 @@ import {
   SOURCED_ATTRIBUTIONS,
   V2FilterShape,
   V2_FILTER_JSON_SCHEMA,
-  addDaysIso,
-  todayIso,
   toDealVerdicts,
   toPreviousPeriod,
   toRoiComparison,
   toRoiReport,
-  toV2FilterPairs,
   type Row
 } from "../client/competitor-v2-tasks.js";
-import { readAccountPages, toToolOutput } from "./competitor-tasks-shared.js";
+import {
+  readAccountPages,
+  toAnalyticsFilterPairs,
+  toToolOutput
+} from "./competitor-tasks-shared.js";
 
 const DEAL_FIELDS = [
   "company_name",
@@ -52,35 +53,12 @@ export const GetRoiReportSchema = z.object({
 
 export type GetRoiReportInput = z.infer<typeof GetRoiReportSchema>;
 
-// Analytics take an explicit period, never a rolling window: a
-// latest_signal_within_days becomes the latest_signal_after date it means
-// (the later one wins when both are given), which analytics and deal reads
-// both accept.
-const analyticsFilters = (args: GetRoiReportInput): QueryPairs => {
-  const pairs = toV2FilterPairs(args).filter(
-    ([name]) =>
-      !/_within_days$|_older_than_days$/.test(name) &&
-      name !== "latest_signal_after"
-  );
-  const signalAfterDates = [
-    ...(args.latest_signal_after
-      ? [args.latest_signal_after.slice(0, 10)]
-      : []),
-    ...(args.latest_signal_within_days
-      ? [addDaysIso(todayIso(), -args.latest_signal_within_days)]
-      : [])
-  ].sort();
-  const signalAfter = signalAfterDates[signalAfterDates.length - 1];
-  if (signalAfter) pairs.push(["latest_signal_after", signalAfter]);
-  return pairs;
-};
-
 async function readPeriod(
   client: LetterboxClient,
   args: GetRoiReportInput,
   period: { start_date: string; end_date: string }
 ): Promise<Row> {
-  const filters = analyticsFilters(args);
+  const filters = toAnalyticsFilterPairs(args);
   const metricQuery: QueryPairs = [
     ...filters,
     ["start_date", period.start_date],
@@ -163,7 +141,7 @@ export async function handleGetRoiReport(
 export const getRoiReportTool = {
   name: "get_roi_report",
   description:
-    'What Letterdrop was worth between start_date and end_date: `sourced` meetings, opportunities, pipeline and closed-won (outreach_attribution direct_reply and driven only), `influenced` (assisted, never added to sourced), `detected` and `competitive_deals` meetings, everything created `after_signal` whatever the attribution, win rate with and without a signal with deal counts and `sample_size_ok`, pipeline coverage, outreach activity, the `deals` behind the numbers, and `caveats` in plain sentences. Every number is scoped to the period. compare_to=previous_period adds the same-length period before it. Use it for ROI, QBR and "what did Letterdrop source" questions; quote the caveats with the numbers.',
+    'What Letterdrop was worth between start_date and end_date: `sourced` meetings, opportunities, pipeline and closed-won (outreach_attribution sourced_direct and sourced_inbound only), `influenced` (never added to sourced), `spotted_early` and `heads_up` meetings, everything created `after_signal` whatever the attribution, win rate with and without a signal with deal counts and `sample_size_ok`, pipeline coverage, outreach activity, the `deals` behind the numbers, and `caveats` in plain sentences. Every number is scoped to the period. compare_to=previous_period adds the same-length period before it. Use it for ROI, QBR and "what did Letterdrop source" questions; quote the caveats with the numbers.',
   inputSchema: {
     type: "object",
     properties: {

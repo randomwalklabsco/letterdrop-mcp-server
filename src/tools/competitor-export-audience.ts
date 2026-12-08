@@ -1,6 +1,11 @@
 /**
- * export_audience — a domain, company page or contact list as a
- * CSV link, built on the server so the rows never enter the context.
+ * export_audience — a domain or company page list as a CSV link, built on
+ * the server so the rows never enter the context.
+ *
+ * format=contacts is refused for now: the CSV behind the link is written by
+ * letterbox, which does not yet drop consumer mailboxes from it, so only the
+ * preview here could be filtered. It comes back once letterbox filters the
+ * file to business contact details.
  */
 import { z } from "zod";
 import type { LetterboxClient } from "../client/letterbox-client.js";
@@ -14,19 +19,14 @@ import {
 import { publishedColumnName } from "../client/business-contact.js";
 import { toToolOutput } from "./competitor-tasks-shared.js";
 
-const FORMATS = ["domains", "company_page_urls", "contacts"] as const;
-const CONTACT_TYPES = ["engaged", "buying_committee", "both"] as const;
+const FORMATS = ["domains", "company_page_urls"] as const;
 
-// The API's name for people with signals of their own.
-const API_CONTACT_TYPE: Record<string, string> = {
-  engaged: "signal_contacts",
-  buying_committee: "buying_committee",
-  both: "both"
-};
+export const CONTACT_EXPORT_UNAVAILABLE =
+  "format=contacts is not available yet: a contact export will return once it can be limited to business email addresses on the server. Use format=domains or company_page_urls for an audience, or get_account_brief for the people at one account.";
 
 export const ExportAudienceSchema = z.object({
-  format: z.enum(FORMATS).optional(),
-  contact_type: z.enum(CONTACT_TYPES).optional(),
+  // "contacts" is accepted only to answer it with CONTACT_EXPORT_UNAVAILABLE.
+  format: z.enum([...FORMATS, "contacts"]).optional(),
   max_rows: z.number().int().min(1).max(10000).optional(),
   preset: z.enum(V2_PRESETS).optional(),
   ...V2FilterShape
@@ -38,6 +38,9 @@ export async function handleExportAudience(
   client: LetterboxClient,
   args: ExportAudienceInput
 ): Promise<string> {
+  if (args.format === "contacts") {
+    throw new Error(CONTACT_EXPORT_UNAVAILABLE);
+  }
   const format = args.format || "domains";
   const response = await client.getApiV2<Row>("/accounts/export", [
     ...toV2FilterPairs(args),
@@ -45,19 +48,11 @@ export async function handleExportAudience(
       ? ([["preset", args.preset]] as Array<[string, string]>)
       : []),
     ["format", format],
-    ...(format === "contacts"
-      ? ([
-          ["contact_type", API_CONTACT_TYPE[args.contact_type || "both"]]
-        ] as Array<[string, string]>)
-      : []),
     ["max_rows", String(args.max_rows || 1000)]
   ]);
   const data = (response?.data || {}) as Row;
   return toToolOutput({
     format: data.format || format,
-    ...(format === "contacts"
-      ? { contact_type: args.contact_type || "both" }
-      : {}),
     row_count: data.row_count ?? 0,
     accounts_read: data.accounts_read ?? 0,
     truncated: Boolean(data.truncated),
@@ -73,7 +68,7 @@ export async function handleExportAudience(
 export const exportAudienceTool = {
   name: "export_audience",
   description:
-    "Build an ad audience or a sequencing list as a CSV and get a download link, without loading the rows into the conversation. format=domains (default) or company_page_urls gives one row per company (for ad platforms); format=contacts gives one row per person with their business email and phone (contact_type engaged, buying_committee or both). Takes the same filters and presets as find_accounts (e.g. preset advertising_list or sell_now). Returns row_count, a 10-row preview and `url`; share the link rather than pasting rows.",
+    "Build an ad audience or a sequencing list as a CSV and get a download link, without loading the rows into the conversation. format=domains (default) or company_page_urls gives one row per company (for ad platforms). Contact lists are not exportable yet; use get_account_brief for the people at an account. Takes the same filters and presets as find_accounts (e.g. preset advertising_list or sell_now). Returns row_count, a 10-row preview and `url`; share the link rather than pasting rows.",
   inputSchema: {
     type: "object",
     properties: {
@@ -81,11 +76,6 @@ export const exportAudienceTool = {
         type: "string",
         enum: [...FORMATS],
         description: "Default domains."
-      },
-      contact_type: {
-        type: "string",
-        enum: [...CONTACT_TYPES],
-        description: "With format=contacts. Default both."
       },
       max_rows: { type: "number", description: "1-10000. Default 1000." },
       preset: { type: "string", enum: [...V2_PRESETS] },

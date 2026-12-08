@@ -403,7 +403,7 @@ export class LetterboxClient {
   }
 
   async addTargetAccounts(
-    accounts: Array<{ company_domain: string; company_name?: string }>
+    accounts: Array<{ company_domain: string }>
   ): Promise<Row> {
     const envelope = await this.writeApiV2<ApiV2Envelope<Row>>(
       "post",

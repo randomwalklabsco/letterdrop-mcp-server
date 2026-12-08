@@ -14,8 +14,7 @@ import {
   prioritizeAccounts,
   todayIso,
   toV2FilterPairs,
-  type PrioritizeGoal,
-  type Row
+  type PrioritizeGoal
 } from "../client/competitor-v2-tasks.js";
 import {
   dataAsOf,
@@ -70,9 +69,9 @@ export const PrioritizeAccountsSchema = z.object({
 export type PrioritizeAccountsInput = z.infer<typeof PrioritizeAccountsSchema>;
 
 /**
- * The candidate reads for one call. Exclusions the API can apply (customers,
- * historic-only for outreach) go to the server so the candidate cap is spent
- * on accounts that can rank. owner_email and `since` are each an OR of
+ * The candidate reads for one call. Exclusions the API can apply (customers)
+ * go to the server so the candidate cap is spent on accounts that can rank.
+ * Historic-only accounts are read: they keep their priority (playbook). owner_email and `since` are each an OR of
  * conditions the API cannot express in one query, so each branch is its own
  * read and the rows are merged by account_id.
  */
@@ -95,13 +94,6 @@ export function toCandidateQueries(
   // Every goal leaves customers out.
   if (args.crm_is_customer === undefined)
     base.push(["crm_is_customer", "false"]);
-  const callerFilterKeys = Object.keys((args.filter || {}) as Row);
-  if (
-    goal === "outreach" &&
-    !callerFilterKeys.includes("account_signal_is_historic")
-  ) {
-    base.push(["filter[account_signal_is_historic]", "false"]);
-  }
   base.push(["sort", "account_priority"], ["order", "desc"]);
 
   const owner = args.owner_email;
@@ -208,7 +200,7 @@ export async function handlePrioritizeAccounts(
 export const prioritizeAccountsTool = {
   name: "prioritize_accounts",
   description:
-    'Who to reach out to today, ranked, each with a `why_now`, its `triggers` and up to `people_per_account` (default 2, max 3) `people` (signal contacts first, with `what_they_did` and `recommendedChannels`). Use it for "who should I call". goal=nurture ranks Nurture accounts. goal=advertising ranks an ad audience (no people) from the Advertising list, which leaves out High priority and open or won deals. Customers (and, for outreach, historic-only accounts) are never read. For outreach, accounts being worked (open opportunity or outreach in the last being_worked_days, default 14), lost in the last recently_lost_days (default 60), dismissed or claimed by someone else are counted in `excluded_counts`. `since` keeps accounts with a new signal, newly found or at their optimal outreach date since then. `owner_email` keeps accounts the rep owns in the CRM or claimed. `recommendations_present: false`: no returned person has a channel recommendation (not proof there is no plan). `candidates_capped`: not every match was read (see `notes`). Repeat why_now and the counts as given.',
+    "Who to reach out to today, ranked, each with a `why_now`, its `triggers` and up to `people_per_account` (default 2, max 3) `people` (signal contacts first, with `what_they_did` and `recommendedChannels`). goal=nurture ranks Nurture accounts. goal=advertising ranks an ad audience (no people) from the Advertising list, which leaves out High priority and open or won deals. Ordered by account_priority; triggers only explain. Customers are never read. For outreach, accounts being worked (open opportunity or outreach in the last being_worked_days, default 14), lost in the last recently_lost_days (default 60), dismissed or claimed by someone else are counted in `excluded_counts`. `since` keeps accounts with a new signal, newly found or at their optimal outreach date since then. `owner_email` keeps accounts the rep owns in the CRM or claimed. `recommendations_present: false`: no returned person has a channel recommendation (not proof there is no plan). `candidates_capped`: not every match was read (see `notes`). Repeat why_now and the counts as given.",
   inputSchema: {
     type: "object",
     properties: {

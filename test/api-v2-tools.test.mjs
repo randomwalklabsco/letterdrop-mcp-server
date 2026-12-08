@@ -105,6 +105,51 @@ test("consumer mailboxes are never a business email", () => {
   assert.equal(businessEmailOf(undefined), "");
 });
 
+test("consumer mailboxes are caught by country domain, subdomain and relay", () => {
+  for (const consumer of [
+    "jane@aol.co.uk",
+    "jane@gmx.at",
+    "jane@gmx.fr",
+    "jane@yandex.ua",
+    "jane@protonmail.ch",
+    "jane@msn.co.jp",
+    "jane@comcast.net",
+    "jane@att.net",
+    "jane@sbcglobal.net",
+    "jane@verizon.net",
+    "jane@btinternet.com",
+    "jane@bk.ru",
+    "jane@inbox.ru",
+    "jane@list.ru",
+    "jane@foxmail.com",
+    "jane@yeah.net",
+    "jane@rediffmail.com",
+    "jane@naver.com",
+    "jane@hanmail.net",
+    "jane@duck.com",
+    "abc123@privaterelay.appleid.com",
+    "jane@mail.comcast.net"
+  ]) {
+    assert.equal(businessEmailOf(consumer), "", consumer);
+  }
+  // A business domain that merely ends in a consumer name is kept.
+  assert.equal(businessEmailOf("jane@notgmail.com"), "jane@notgmail.com");
+  assert.equal(businessEmailOf("jane@eu.acme.com"), "jane@eu.acme.com");
+});
+
+test("a value holding more than one address is not published", () => {
+  for (const mixed of [
+    "a@acme.com; b@gmail.com",
+    "a@acme.com, b@acme.com",
+    "a@acme.com b@gmail.com",
+    "a@b@acme.com",
+    "jane doe@acme.com"
+  ]) {
+    assert.equal(businessEmailOf(mixed), "", mixed);
+  }
+  assert.equal(businessEmailOf("  jane@acme.com  "), "jane@acme.com");
+});
+
 test("channel flags fold onto the neutral keys through an allowlist", () => {
   assert.deepEqual(
     normalizeRecommendedChannels({ network: true, email: false, call: true }),
@@ -260,6 +305,15 @@ test("find_accounts publishes the people it includes with business details only"
   assertBusinessOnly(result, "find_accounts");
 });
 
+test("export_audience refuses a contact export until letterbox filters the file", async () => {
+  const { client, calls } = fakeLetterbox({});
+  await assert.rejects(
+    toolHandlers.export_audience(client, { format: "contacts" }),
+    /format=contacts is not available yet/
+  );
+  assert.equal(calls.length, 0);
+});
+
 test("export_audience previews and names columns with business details only", async () => {
   const { client } = fakeLetterbox({
     "GET /api/v2/accounts/export": envelope({
@@ -289,7 +343,7 @@ test("export_audience previews and names columns with business details only", as
     })
   });
   const result = JSON.parse(
-    await toolHandlers.export_audience(client, { format: "contacts" })
+    await toolHandlers.export_audience(client, { format: "domains" })
   );
   assert.deepEqual(result.columns, [
     "contact_name",
@@ -336,10 +390,11 @@ test("target accounts are listed, added and removed over v2", async () => {
       { target_accounts: [storedAccount] },
       { pagination: { total: 1, has_more: false, next_cursor: null } }
     ),
+    // A domain-only account is stored with its domain as its name.
     "POST /api/v2/target-accounts": envelope({
       added: 1,
       rejected: [],
-      target_accounts: [storedAccount]
+      target_accounts: [{ ...storedAccount, company_name: "acme.com" }]
     }),
     "DELETE /api/v2/target-accounts": envelope({
       removed: 1,
@@ -375,9 +430,16 @@ test("target accounts are listed, added and removed over v2", async () => {
     })
   );
   assert.equal(added.added, 1);
+  // Only the domain is sent: the API names a domain-only account after it.
   assert.deepEqual(calls[1].body, {
-    accounts: [{ company_domain: "acme.com", company_name: "Acme" }]
+    accounts: [{ company_domain: "acme.com" }]
   });
+  assert.equal(added.target_accounts[0].company_name, "acme.com");
+  const addTool = tools.find((tool) => tool.name === "add_target_accounts");
+  assert.deepEqual(
+    Object.keys(addTool.inputSchema.properties.accounts.items.properties),
+    ["company_domain"]
+  );
 
   const removed = JSON.parse(
     await toolHandlers.remove_target_accounts(client, {
@@ -582,6 +644,43 @@ test("a refused workspace switch says what the user can do", async () => {
       publication_id: "65f0000000000000000000aa"
     }),
     /list_workspaces/
+  );
+  // A body the API rejects for its id is a typo, not a connection problem.
+  const badId = fakeLetterbox({
+    "PUT /api/v2/workspaces/active": () => ({
+      status: 422,
+      body: {
+        error: {
+          code: "invalid_request",
+          message: "workspace_id: Invalid"
+        }
+      }
+    })
+  });
+  await assert.rejects(
+    toolHandlers.set_active_workspace(badId.client, {
+      publication_id: "65f0000000000000000000aa"
+    }),
+    (error) =>
+      /workspace_id: Invalid/.test(error.message) &&
+      !/Reconnect/.test(error.message)
+  );
+});
+
+test("set_active_workspace takes only a workspace id, not a name", async () => {
+  const { toolSchemas } = await import("../dist/tools/index.js");
+  const schema = toolSchemas.set_active_workspace;
+  assert.equal(
+    schema.safeParse({ publication_id: "65F0000000000000000000aa" }).success,
+    true
+  );
+  const byName = schema.safeParse({ publication_id: "Acme" });
+  assert.equal(byName.success, false);
+  assert.match(byName.error.issues[0].message, /list_workspaces/);
+  const tool = tools.find((entry) => entry.name === "set_active_workspace");
+  assert.equal(
+    tool.inputSchema.properties.publication_id.pattern,
+    "^[a-f0-9]{24}$"
   );
 });
 

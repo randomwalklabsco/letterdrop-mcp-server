@@ -18,6 +18,11 @@
 import { z } from "zod";
 import type { QueryPairs } from "./api-v2-query.js";
 import {
+  normalizeAttributionLabelCounts,
+  normalizeAttributionValue,
+  normalizeAttributionValues
+} from "./attribution-labels.js";
+import {
   businessEmailOf,
   neutralChannelLabel,
   profileUrlOf,
@@ -45,12 +50,14 @@ export const V2_PRESETS = [
   "customers_at_risk",
   "competitive_deals"
 ] as const;
+// GET-10991 vocabulary; the client sends X-Letterdrop-Attribution-Labels:
+// current, and every read still runs through ./attribution-labels.ts.
 export const V2_OUTREACH_ATTRIBUTIONS = [
-  "direct_reply",
-  "driven",
-  "assisted",
-  "detected",
-  "competitive_deal",
+  "sourced_direct",
+  "sourced_inbound",
+  "influenced",
+  "spotted_early",
+  "heads_up",
   "not_attributed"
 ] as const;
 
@@ -145,7 +152,7 @@ export const V2_FILTER_JSON_SCHEMA: Record<string, unknown> = {
   filter: {
     type: "object",
     description:
-      'Any account key: {"key": value} or {"key": {"gte": value}}. Operators eq, ne, contains, gt, gte, lt, lte, exists.'
+      'Any account key: {"key": value} or {"key": {"gte": value}}. Operators eq, ne, contains, gt, gte, lt, lte, exists. Contact email and phone keys are not filterable.'
   }
 };
 
@@ -154,11 +161,45 @@ export const asList = (value: unknown): string[] =>
     ? []
     : (Array.isArray(value) ? value : [value]).map((item) => String(item));
 
+/**
+ * Contact keys whose values the tools never return; filtering on them would
+ * let repeated contains/eq calls rebuild a hidden address or number.
+ */
+export const UNFILTERABLE_CONTACT_KEYS = [
+  "contacts.contact_work_email",
+  "contact_work_email",
+  "contacts.contact_phone_number",
+  "contact_phone_number"
+];
+
 /** v2 query pairs for the dedicated filters, custom fields and filter[...]. */
 export function toV2FilterPairs(input: Row = {}): QueryPairs {
   const pairs: QueryPairs = [];
   for (const key of V2_FILTER_KEYS) {
-    asList(input[key]).forEach((value) => pairs.push([key, value]));
+    // The API applies these two only in one direction (account_viewed_ads
+    // true, crm_has_opp false) and ignores the other, so the other goes out
+    // as the row filter that means the same thing.
+    if (key === "account_viewed_ads" && input[key] === false) {
+      pairs.push(["filter[account_viewed_ads]", "false"]);
+      continue;
+    }
+    if (key === "crm_has_opp" && input[key] === true) {
+      pairs.push(["filter[crm_latest_opp_stage][exists]", "true"]);
+      continue;
+    }
+    const values =
+      key === "outreach_attribution"
+        ? normalizeAttributionValues(asList(input[key]))
+        : asList(input[key]);
+    values.forEach((value) => pairs.push([key, value]));
+  }
+  const blockedKeys = Object.keys((input.filter || {}) as Row).filter(
+    (filterKey) => UNFILTERABLE_CONTACT_KEYS.includes(filterKey.trim())
+  );
+  if (blockedKeys.length) {
+    throw new Error(
+      `filter: ${blockedKeys.join(", ")} cannot be filtered on. Contact email addresses and phone numbers are not searchable through this connector; filter on contact_name, contact_job_title or account fields instead.`
+    );
   }
   Object.entries((input.crm_custom_fields || {}) as Row).forEach(
     ([key, values]) =>
@@ -291,16 +332,19 @@ export interface PrioritizeOptions {
   nowMs?: number;
 }
 
-const PRIORITY_WEIGHT: Record<string, number> = {
-  High: 1,
-  Medium: 0.7,
-  Low: 0.45,
-  Nurture: 0.25
+/** Priority tiers best first; an unknown priority ranks after all of them. */
+const PRIORITY_TIER_RANK: Record<string, number> = {
+  High: 0,
+  Medium: 1,
+  Low: 2,
+  Nurture: 3
 };
+
+export const priorityTierRank = (priority: unknown): number =>
+  PRIORITY_TIER_RANK[String(priority || "")] ?? V2_PRIORITIES.length;
 
 export const EXCLUSION_REASONS = [
   "customer",
-  "historic_only",
   "being_worked",
   "recently_lost",
   "dismissed",
@@ -315,7 +359,6 @@ type ExclusionReason = (typeof EXCLUSION_REASONS)[number];
 const EXCLUSIONS_BY_GOAL: Record<PrioritizeGoal, ExclusionReason[]> = {
   outreach: [
     "customer",
-    "historic_only",
     "being_worked",
     "recently_lost",
     "dismissed",
@@ -362,23 +405,6 @@ export function toTriggers(account: Row, nowMs = Date.now()): string[] {
   );
   if (contactCount >= 2) triggers.push("multi_contact");
   return triggers;
-}
-
-export function toScore(
-  account: Row,
-  triggers: string[],
-  nowMs = Date.now()
-): number {
-  const weight = PRIORITY_WEIGHT[account.account_priority] ?? 0.2;
-  const age = daysAgo(account.latest_signal_date, nowMs);
-  const freshness = account.account_signal_is_historic
-    ? 0.2
-    : age === null
-      ? 0.3
-      : Math.max(0.1, Math.exp(-Math.max(age, 0) / 30));
-  const fit = account.account_icp_fit === true ? 1 : 0.8;
-  const boost = 1 + 0.25 * triggers.length;
-  return Math.round(weight * freshness * fit * boost * 1000) / 1000;
 }
 
 const joinNames = (names: string[]) =>
@@ -574,8 +600,6 @@ function exclusionReason(
   const applies = EXCLUSIONS_BY_GOAL[options.goal];
   const has = (reason: ExclusionReason) => applies.includes(reason);
   if (has("customer") && account.crm_is_customer === true) return "customer";
-  if (has("historic_only") && account.account_signal_is_historic === true)
-    return "historic_only";
   if (has("dismissed") && account.account_dismissed_date) return "dismissed";
   const owner = normalizedEmail(options.ownerEmail);
   const claimedBy = normalizedEmail(account.account_claimed_by_email);
@@ -622,9 +646,10 @@ function exclusionReason(
 
 /**
  * Rank candidate accounts for a goal. Returns the short list with reasons,
- * and counts for everything left out. Stale is internal-only
- * and never leaves Letterdrop, so it is not a reason here; signal age lowers
- * the score instead.
+ * and counts for everything left out. Priority is the ranking (playbook):
+ * accounts are ordered by tier, High > Medium > Low > Nurture, and within a
+ * tier keep the order the API returned them in (sort=account_priority).
+ * Triggers only explain the pick in why_now; they never move an account.
  */
 export function prioritizeAccounts(
   candidates: Row[],
@@ -638,7 +663,7 @@ export function prioritizeAccounts(
   const ranked: Row[] = [];
   const seen = new Set<string>();
 
-  for (const account of candidates) {
+  for (const [candidateIndex, account] of candidates.entries()) {
     if (!account?.account_id || seen.has(account.account_id)) continue;
     seen.add(account.account_id);
     let reason = exclusionReason(account, options, nowMs);
@@ -663,16 +688,15 @@ export function prioritizeAccounts(
       account,
       triggers,
       whyNow,
-      score: toScore(account, triggers, nowMs)
+      tierRank: priorityTierRank(account.account_priority),
+      candidateIndex
     });
   }
 
   ranked.sort(
-    (a, b) =>
-      b.score - a.score ||
-      String(b.account.latest_signal_date || "").localeCompare(
-        String(a.account.latest_signal_date || "")
-      )
+    (first, second) =>
+      first.tierRank - second.tierRank ||
+      first.candidateIndex - second.candidateIndex
   );
 
   // Ranked best first; the array order is the rank.
@@ -848,7 +872,9 @@ export function toBriefSummary(account: Row, nowMs = Date.now()): Row {
     crm_account_url: account.crm_account_url || "",
     crm_is_customer: account.crm_is_customer === true,
     outreach_summary: account.outreach_summary || "",
-    outreach_attribution: account.outreach_attribution || ""
+    outreach_attribution: normalizeAttributionValue(
+      account.outreach_attribution
+    )
   };
 }
 
@@ -905,7 +931,7 @@ export function toBriefTimeline({
       summary: [activity.activity_type, activity.subject]
         .filter(Boolean)
         .join(": "),
-      attribution: activity.outreach_attribution || ""
+      attribution: normalizeAttributionValue(activity.outreach_attribution)
     });
   }
   const meetingDate = outreach?.outreach_timeline?.meeting_booked_date;
@@ -915,7 +941,7 @@ export function toBriefTimeline({
       type: "meeting",
       actor: "",
       summary: "Meeting booked",
-      attribution: outreach?.outreach_attribution || ""
+      attribution: normalizeAttributionValue(outreach?.outreach_attribution)
     });
   }
   for (const opp of opportunities || []) {
@@ -929,7 +955,7 @@ export function toBriefTimeline({
             /, $/,
             ""
           ),
-        attribution: opp.outreach_attribution || ""
+        attribution: normalizeAttributionValue(opp.outreach_attribution)
       });
     }
     if (opp.crm_opp_is_closed && opp.crm_opp_close_date) {
@@ -942,7 +968,7 @@ export function toBriefTimeline({
             : "opportunity_closed",
         actor: "",
         summary: `${opp.crm_opp_name || "Opportunity"}: ${opp.crm_opp_stage || "closed"}`,
-        attribution: opp.outreach_attribution || ""
+        attribution: normalizeAttributionValue(opp.outreach_attribution)
       });
     }
   }
@@ -1036,8 +1062,10 @@ export type ChangeGroup = (typeof CHANGE_GROUPS)[number];
 
 /**
  * The v2 date field each group reads, filtered to the window on the server.
- * replies is read by its latest outreach and then checked against each
- * contact's own reply date (toLatestReplyInWindow).
+ * replies is the exception: its count is /analytics/outreach replied_count
+ * for the window, and its items are accounts with any reply, each dated by
+ * its contacts' own reply dates from /outreach (toLatestReplyInWindow). Its
+ * entry here is not used to window the read.
  */
 export const CHANGE_GROUP_DATE_FIELD: Record<ChangeGroup, string> = {
   new_accounts: "account_found_date",
@@ -1068,6 +1096,11 @@ export const CHANGE_FIELDS = [
   "crm_latest_opp_amount",
   "crm_account_owner_email"
 ];
+
+const attributionText = (row: Row) => {
+  const label = normalizeAttributionValue(row.outreach_attribution);
+  return label ? `; attribution ${label}` : "";
+};
 
 const amountText = (amount: unknown) =>
   typeof amount === "number" && amount > 0 ? ` (${amount})` : "";
@@ -1162,12 +1195,12 @@ export function toChangeItems(
       case "replies":
         return `Replied to outreach${row.outreach_reply_classification ? ` (${row.outreach_reply_classification})` : ""}.`;
       case "meetings_booked":
-        return `Meeting booked${row.outreach_attribution ? `; attribution ${row.outreach_attribution}` : ""}.`;
+        return `Meeting booked${attributionText(row)}.`;
       case "opportunities_created":
-        return `Opportunity created${amountText(row.crm_latest_opp_amount)}, ${row.crm_latest_opp_stage || ""}${row.outreach_attribution ? `; attribution ${row.outreach_attribution}` : ""}.`;
+        return `Opportunity created${amountText(row.crm_latest_opp_amount)}, ${row.crm_latest_opp_stage || ""}${attributionText(row)}.`;
       case "closed_won":
       case "closed_lost":
-        return `${row.crm_latest_opp_stage}${amountText(row.crm_latest_opp_amount)}${row.outreach_attribution ? `; attribution ${row.outreach_attribution}` : ""}.`;
+        return `${row.crm_latest_opp_stage}${amountText(row.crm_latest_opp_amount)}${attributionText(row)}.`;
       default:
         return "";
     }
@@ -1191,7 +1224,11 @@ export function toChangeItems(
         "closed_won",
         "closed_lost"
       ].includes(group)
-        ? { outreach_attribution: row.outreach_attribution || "" }
+        ? {
+            outreach_attribution: normalizeAttributionValue(
+              row.outreach_attribution
+            )
+          }
         : {}),
       ...(["opportunities_created", "closed_won", "closed_lost"].includes(group)
         ? { crm_latest_opp_amount: row.crm_latest_opp_amount ?? null }
@@ -1202,8 +1239,8 @@ export function toChangeItems(
 
 // ── get_roi_report ──────────────────────────────────────────────────────────
 
-export const SOURCED_ATTRIBUTIONS = ["direct_reply", "driven"];
-export const INFLUENCED_ATTRIBUTIONS = ["assisted"];
+export const SOURCED_ATTRIBUTIONS = ["sourced_direct", "sourced_inbound"];
+export const INFLUENCED_ATTRIBUTIONS = ["influenced"];
 export const ROI_MIN_CLOSED_DEALS = 20;
 
 export const ROI_METRICS = [
@@ -1238,7 +1275,7 @@ export function toDealVerdicts(
   bucketVerdicts: string[],
   requested: unknown
 ): string[] {
-  const wanted = asList(requested);
+  const wanted = normalizeAttributionValues(asList(requested));
   return wanted.length
     ? bucketVerdicts.filter((verdict) => wanted.includes(verdict))
     : bucketVerdicts;
@@ -1267,7 +1304,10 @@ export function toRoiReport({
     ...new Map(dealReads.map((row) => [row.account_id, row] as const)).values()
   ];
   const deals = metrics["deals-and-meetings"] || {};
-  const meetingCounts = (deals.attribution_label_counts?.meetings || {}) as Row;
+  const labelCounts = (normalizeAttributionLabelCounts(
+    deals.attribution_label_counts
+  ) || {}) as Row;
+  const meetingCounts = (labelCounts.meetings || {}) as Row;
   const coverage = metrics["pipeline-coverage"] || {};
   const priority = metrics["priority-breakdown"] || {};
   const outreach = metrics.outreach || {};
@@ -1290,7 +1330,9 @@ export function toRoiReport({
       )
   );
   const bucket = (rows: Row[], verdicts: string[]) =>
-    rows.filter((row) => verdicts.includes(row.outreach_attribution));
+    rows.filter((row) =>
+      verdicts.includes(normalizeAttributionValue(row.outreach_attribution))
+    );
   const sourcedOpps = bucket(createdInPeriod, SOURCED_ATTRIBUTIONS);
   const influencedOpps = bucket(createdInPeriod, INFLUENCED_ATTRIBUTIONS);
   const sourcedWins = bucket(wonInPeriod, SOURCED_ATTRIBUTIONS);
@@ -1344,7 +1386,7 @@ export function toRoiReport({
     crm_latest_opp_amount: row.crm_latest_opp_amount ?? null,
     crm_latest_opp_created_date: row.crm_latest_opp_created_date || "",
     crm_latest_opp_close_date: row.crm_latest_opp_close_date || "",
-    outreach_attribution: row.outreach_attribution || "",
+    outreach_attribution: normalizeAttributionValue(row.outreach_attribution),
     reason: row.outreach_attribution_reason || ""
   });
 
@@ -1359,7 +1401,7 @@ export function toRoiReport({
       pipeline: sumBy(sourcedOpps, (row) => row.crm_latest_opp_amount),
       closed_won: sourcedWins.length,
       closed_won_amount: sumBy(sourcedWins, (row) => row.crm_latest_opp_amount),
-      definition: "outreach_attribution direct_reply + driven only"
+      definition: "outreach_attribution sourced_direct + sourced_inbound only"
     },
     influenced: {
       meetings: INFLUENCED_ATTRIBUTIONS.reduce(
@@ -1368,10 +1410,10 @@ export function toRoiReport({
       ),
       opportunities: influencedOpps.length,
       pipeline: sumBy(influencedOpps, (row) => row.crm_latest_opp_amount),
-      definition: "outreach_attribution assisted (never added to sourced)"
+      definition: "outreach_attribution influenced (never added to sourced)"
     },
-    detected: { meetings: num(meetingCounts.detected) },
-    competitive_deals: { meetings: num(meetingCounts.competitive_deal) },
+    spotted_early: { meetings: num(meetingCounts.spotted_early) },
+    heads_up: { meetings: num(meetingCounts.heads_up) },
     pending_analysis: { meetings: num(meetingCounts.pending_analysis) },
     after_signal: {
       meetings: num(deals.meetings_after_signal_count),

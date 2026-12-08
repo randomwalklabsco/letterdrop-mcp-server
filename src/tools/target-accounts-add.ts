@@ -11,8 +11,7 @@ const TargetAccountInputSchema = z.object({
   company_domain: z
     .string()
     .min(1)
-    .describe("The company's website domain, e.g. acme.com"),
-  company_name: z.string().optional().describe("Company name (optional)")
+    .describe("The company's website domain, e.g. acme.com")
 });
 
 export const TargetAccountsAddSchema = z.object({
@@ -31,8 +30,7 @@ export async function handleTargetAccountsAdd(
 ): Promise<string> {
   const result = await client.addTargetAccounts(
     args.accounts.map((account) => ({
-      company_domain: account.company_domain,
-      ...(account.company_name ? { company_name: account.company_name } : {})
+      company_domain: account.company_domain
     }))
   );
   return JSON.stringify(
@@ -64,10 +62,6 @@ export const targetAccountsAddTool = {
             company_domain: {
               type: "string",
               description: "The company's website domain, e.g. acme.com"
-            },
-            company_name: {
-              type: "string",
-              description: "Company name (optional)"
             }
           },
           required: ["company_domain"]

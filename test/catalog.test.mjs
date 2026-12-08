@@ -48,6 +48,7 @@ const WRITE_TOOL_NAMES = [
 ];
 
 const DESTRUCTIVE_TOOL_NAMES = [
+  "update_account",
   "remove_target_accounts",
   "update_knowledge_base_buyer_filters",
   "update_knowledge_base_company_context"
@@ -110,9 +111,17 @@ test("no tool reaches outside the caller's workspace", () => {
   }
 });
 
+// update_account is the exception: a repeated claim resets the claim date and
+// logs it again.
+const NON_IDEMPOTENT_TOOL_NAMES = ["update_account"];
+
 test("every read is idempotent, and so is every write that repeats to no effect", () => {
   for (const tool of tools) {
-    assert.equal(tool.annotations.idempotentHint, true, tool.name);
+    assert.equal(
+      tool.annotations.idempotentHint,
+      !NON_IDEMPOTENT_TOOL_NAMES.includes(tool.name),
+      tool.name
+    );
   }
 });
 
@@ -122,8 +131,7 @@ test("the writes are the account actions, target accounts, Knowledge Base and wo
 });
 
 test("only the writes that replace or remove stored data prompt before they run", () => {
-  // Switching workspace, claiming an account or adding a target account
-  // replaces nothing, so they must not carry the hint that makes a client
+  // Switching workspace or adding a target account replaces nothing, so they must not carry the hint that makes a client
   // confirm every call.
   const destructive = tools.filter((tool) => tool.annotations.destructiveHint);
   assert.deepEqual(namesOf(destructive), DESTRUCTIVE_TOOL_NAMES);

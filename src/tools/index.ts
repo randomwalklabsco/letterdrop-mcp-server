@@ -161,7 +161,10 @@ export const destructiveToolNames = new Set<string>([
   // Replaces the stored text.
   "update_knowledge_base_company_context",
   // Deletes target accounts.
-  "remove_target_accounts"
+  "remove_target_accounts",
+  // A claim overwrites a teammate's claim; unclaim and undismiss clear state
+  // whoever set it.
+  "update_account"
 ]);
 
 /**
@@ -169,7 +172,8 @@ export const destructiveToolNames = new Set<string>([
  * Every read is idempotent; a write not listed here is not.
  *
  * - The two Knowledge Base updates and the workspace switch set a value.
- * - update_account sets the account's claim, dismissal or confirmation.
+ * - update_account is not: a repeated claim resets account_claimed_date and
+ *   logs the claim again.
  * - add_target_accounts updates an account that is already there instead of
  *   adding it twice; remove_target_accounts ignores one that is not.
  */
@@ -177,7 +181,6 @@ const idempotentWriteToolNames = new Set<string>([
   "update_knowledge_base_buyer_filters",
   "update_knowledge_base_company_context",
   "set_active_workspace",
-  "update_account",
   "add_target_accounts",
   "remove_target_accounts"
 ]);

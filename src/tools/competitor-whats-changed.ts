@@ -22,15 +22,18 @@ import {
 } from "../client/competitor-v2-tasks.js";
 import {
   dataAsOf,
+  hasRowFilters,
   readAccountPages,
+  toAnalyticsFilterPairs,
   toToolOutput
 } from "./competitor-tasks-shared.js";
 
 // Rows read per group: the items are the newest of these.
 const ROWS_PER_QUERY = 200;
-// Accounts whose reply dates are checked (one /outreach read each). A cold
-// read costs a compute point and the 8 group reads already spend 8 of the
-// workspace's 20 per minute, so the checks stay within what is left.
+// Accounts whose reply dates are checked for the replies items (one
+// /outreach read each). A cold read costs a compute point and the group
+// reads already spend most of the workspace's 20 per minute, so the checks
+// stay within what is left. The replies count comes from /analytics/outreach.
 const REPLY_CHECKS = 10;
 const REPLY_CHECK_CONCURRENCY = 5;
 
@@ -95,6 +98,44 @@ async function withReplyDates(
   return { checked, stoppedEarly: false };
 }
 
+/**
+ * Accounts that replied in the window, from /analytics/outreach
+ * (replied_count). Null when the read fails, so the caller can fall back to
+ * the dated items.
+ */
+async function readRepliedCount(
+  client: LetterboxClient,
+  args: WhatsChangedInput,
+  since: string,
+  until: string
+): Promise<number | null> {
+  const analyticsArgs = args.owner_email
+    ? {
+        ...args,
+        crm_account_owner_email: [
+          ...(Array.isArray(args.crm_account_owner_email)
+            ? args.crm_account_owner_email
+            : args.crm_account_owner_email
+              ? [args.crm_account_owner_email]
+              : []),
+          args.owner_email
+        ]
+      }
+    : args;
+  try {
+    const response = await client.getApiV2<Row>("/analytics/outreach", [
+      ...toAnalyticsFilterPairs(analyticsArgs),
+      ["start_date", since],
+      ["end_date", until],
+      ["fields", "replied_count"]
+    ]);
+    const repliedCount = response?.data?.replied_count;
+    return typeof repliedCount === "number" ? repliedCount : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function handleWhatsChanged(
   client: LetterboxClient,
   args: WhatsChangedInput
@@ -106,14 +147,15 @@ export async function handleWhatsChanged(
     base.push(["crm_account_owner_email", args.owner_email]);
 
   // One read per group, narrowed on the server so its total is the count.
+  const repliedCountRead = readRepliedCount(client, args, since, until);
   const reads = await Promise.all(
     CHANGE_GROUPS.map((group) => {
       const field = CHANGE_GROUP_DATE_FIELD[group];
       const sort = GROUP_SORT[group];
-      // replies is not windowed on the server: outreach_last_date is the
-      // latest outbound touch, so a reply in the window can follow outbound
-      // from before it. Candidates are every account with a reply, dated by
-      // their own /outreach reads below.
+      // The replies read is not windowed on the server: outreach_last_date is
+      // the latest outbound touch, so a reply in the window can follow
+      // outbound from before it. It only supplies the items, each dated by its
+      // own /outreach read below; the count is /analytics/outreach's.
       const window: QueryPairs =
         group === "replies"
           ? []
@@ -139,6 +181,7 @@ export async function handleWhatsChanged(
     })
   );
 
+  const repliedCount = await repliedCountRead;
   const groups: Row = {};
   const notes = [
     "Each account counts once per group, by its latest outreach and latest opportunity."
@@ -155,17 +198,32 @@ export async function handleWhatsChanged(
       const items = toChangeItems(group, checked, since, until);
       const partial =
         pages.has_more || stoppedEarly || checked.length < pages.total;
+      const shownItems = items.slice(0, WHATS_CHANGED_GROUP_CAP);
+      if (repliedCount === null) {
+        groups[group] = {
+          count: items.length,
+          count_is_lower_bound: true,
+          more: items.length > WHATS_CHANGED_GROUP_CAP || partial,
+          items: shownItems
+        };
+        notes.push(
+          `The replies count could not be read, so it counts only the ${checked.length} of ${pages.total} accounts with any reply whose reply dates were checked; it is a lower bound.`
+        );
+        continue;
+      }
       groups[group] = {
-        count: items.length,
-        count_is_lower_bound: true,
-        more: items.length > WHATS_CHANGED_GROUP_CAP || partial,
-        items: items.slice(0, WHATS_CHANGED_GROUP_CAP)
+        count: repliedCount,
+        more: repliedCount > shownItems.length,
+        items: shownItems
       };
-      // The API has no account-level reply date to window on, so only the
-      // checked accounts are dated: the count is always a lower bound.
       notes.push(
-        `replies checked the reply dates of ${checked.length} of ${pages.total} accounts with any reply; its count is a lower bound.`
+        `replies items come from the reply dates of ${checked.length} of ${pages.total} accounts with any reply, so they may not list every account in the count.`
       );
+      if (hasRowFilters(args)) {
+        notes.push(
+          "The replies count ignores `filter` conditions (account_viewed_ads: false and crm_has_opp: true are sent as such): the analytics read behind it takes only the dedicated filters."
+        );
+      }
       continue;
     }
     const items = toChangeItems(group, pages.rows, since, until);
@@ -192,7 +250,7 @@ export async function handleWhatsChanged(
 export const whatsChangedTool = {
   name: "whats_changed",
   description:
-    'What happened with the flagged accounts between `since` and `until` (default today): new_accounts (first flagged), new_signals on existing accounts, outreach_started, replies, meetings_booked, opportunities_created, closed_won and closed_lost (with amount and outreach_attribution). Each group has a count (every matching account), up to 25 items (account_id, company_name, date, one-line summary; replies also carry outreach_reply_classification and are dated by the reply itself; the replies count is always a lower bound, since only up to 10 accounts with a reply are checked) and a `more` flag. Use it for "what happened with the accounts we flagged", weekly reviews and daily briefs; narrow with owner_email or any filter. For one account\'s full history use get_account_brief.',
+    'What happened with the flagged accounts between `since` and `until` (default today): new_accounts (first flagged), new_signals on existing accounts, outreach_started, replies, meetings_booked, opportunities_created, closed_won and closed_lost (with amount and outreach_attribution). Each group has a count (every matching account), up to 25 items (account_id, company_name, date, one-line summary; replies also carry outreach_reply_classification and are dated by the reply itself; the replies count is every account that replied in the window, while its items come from up to 10 accounts checked) and a `more` flag. Use it for "what happened with the accounts we flagged", weekly reviews and daily briefs; narrow with owner_email or any filter. For one account\'s full history use get_account_brief.',
   inputSchema: {
     type: "object",
     properties: {

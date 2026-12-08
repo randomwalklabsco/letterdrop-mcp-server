@@ -12,6 +12,7 @@ import {
   toPreviousPeriod,
   toRoiReport,
   toBriefTimeline,
+  todayIso,
   toV2FilterPairs,
   toWhyNow,
   toWorkStatus,
@@ -197,6 +198,87 @@ test("filters go out by their v2 names, a list repeating its parameter", () => {
   );
 });
 
+test("one-directional booleans go out as the row filter that means the same thing", () => {
+  assert.deepEqual(toV2FilterPairs({ account_viewed_ads: false }), [
+    ["filter[account_viewed_ads]", "false"]
+  ]);
+  assert.deepEqual(toV2FilterPairs({ account_viewed_ads: true }), [
+    ["account_viewed_ads", "true"]
+  ]);
+  assert.deepEqual(toV2FilterPairs({ crm_has_opp: true }), [
+    ["filter[crm_latest_opp_stage][exists]", "true"]
+  ]);
+  assert.deepEqual(toV2FilterPairs({ crm_has_opp: false }), [
+    ["crm_has_opp", "false"]
+  ]);
+});
+
+test("contact email and phone keys cannot be filtered on, with any operator", () => {
+  for (const key of [
+    "contacts.contact_work_email",
+    "contact_work_email",
+    "contacts.contact_phone_number",
+    "contact_phone_number"
+  ]) {
+    for (const condition of [
+      "jane@gmail.com",
+      { contains: "@gmail.com" },
+      { exists: true }
+    ]) {
+      assert.throws(
+        () => toV2FilterPairs({ filter: { [key]: condition } }),
+        /cannot be filtered on/,
+        key
+      );
+    }
+  }
+  assert.deepEqual(
+    toV2FilterPairs({
+      filter: { "contacts.contact_name": { contains: "Ann" } }
+    }),
+    [["filter[contacts.contact_name][contains]", "Ann"]]
+  );
+});
+
+test("prioritize ranks by priority tier and keeps the API's order within a tier; triggers never move an account", () => {
+  // A Low account with a signal today and several triggers would outscore a
+  // High one with an old signal under any freshness or trigger weighting.
+  const lowAndFresh = account("lowfresh", {
+    account_priority: "Low",
+    latest_signal_date: daysBefore(0),
+    account_optimal_outreach_date: daysBefore(0),
+    account_confirmed_competitor: "HubSpot"
+  });
+  const highAndOld = account("highold", {
+    latest_signal_date: daysBefore(45),
+    account_contact_count: 1,
+    contacts: [signalContact("Jane", "VP Marketing")]
+  });
+  const mediumFirst = account("mediumfirst", { account_priority: "Medium" });
+  const highSecond = account("highsecond", {
+    latest_signal_date: daysBefore(1)
+  });
+  const result = prioritizeAccounts(
+    [lowAndFresh, mediumFirst, highAndOld, highSecond],
+    { goal: "outreach", limit: 10, nowMs: NOW }
+  );
+  assert.deepEqual(
+    result.accounts.map((row) => row.account_id),
+    [
+      // High, in the order the API returned them, even though the second has
+      // the fresher signal.
+      "domain:highold.com",
+      "domain:highsecond.com",
+      "domain:mediumfirst.com",
+      "domain:lowfresh.com"
+    ]
+  );
+  const lowRow = result.accounts[3];
+  assert.ok(lowRow.triggers.includes("new_signal_7d"));
+  assert.ok(lowRow.triggers.includes("optimal_outreach_window"));
+  assert.match(lowRow.why_now, /optimal outreach date/);
+});
+
 test("prioritize ranks only workable accounts, says why, and counts the rest", () => {
   const result = prioritizeAccounts(CANDIDATES, {
     goal: "outreach",
@@ -205,13 +287,14 @@ test("prioritize ranks only workable accounts, says why, and counts the rest", (
     nowMs: NOW
   });
 
+  // Historic-only accounts keep their priority: the High one ranks with the
+  // other High account, ahead of Medium.
   assert.deepEqual(
     result.accounts.map((row) => row.account_id),
-    ["domain:acme.com", "domain:older.com"]
+    ["domain:acme.com", "domain:historic.com", "domain:older.com"]
   );
   assert.deepEqual(result.excluded_counts, {
     customer: 1,
-    historic_only: 1,
     being_worked: 2,
     recently_lost: 1,
     dismissed: 1,
@@ -223,6 +306,10 @@ test("prioritize ranks only workable accounts, says why, and counts the rest", (
     assert.doesNotMatch(row.why_now, /immediately/i);
     assert.equal(row.work_status, "not_worked");
   }
+  assert.match(
+    result.accounts[1].why_now,
+    /existing relationship with HubSpot \(no dated signal\)/
+  );
   const [top] = result.accounts;
   assert.deepEqual(top.triggers, ["new_signal_7d", "multi_contact"]);
   assert.match(
@@ -340,12 +427,10 @@ test("prioritize_accounts reads one candidate query, never asks about stale, and
     "contacts,buying_committee,contact_info"
   );
   assert.equal(candidateQuery.get("max_contacts_per_account"), "3");
-  // Customers and historic-only accounts are left out by the API, before the cap.
+  // Customers are left out by the API, before the cap; historic-only
+  // accounts are read, since they keep their priority.
   assert.equal(candidateQuery.get("crm_is_customer"), "false");
-  assert.equal(
-    candidateQuery.get("filter[account_signal_is_historic]"),
-    "false"
-  );
+  assert.equal(candidateQuery.has("filter[account_signal_is_historic]"), false);
   assert.equal(result.candidates_capped, false);
   assert.equal(result.notes, undefined);
   assert.equal(result.accounts.length, 10);
@@ -636,6 +721,7 @@ test("the brief merges signals, outreach and opportunities into one dated timeli
       ]
     },
     outreach: {
+      // Pre-rename labels (GET-10991) come out in the current vocabulary.
       outreach_attribution: "direct_reply",
       activities: [
         {
@@ -677,11 +763,11 @@ test("the brief merges signals, outreach and opportunities into one dated timeli
       "closed_lost"
     ]
   );
-  assert.equal(timeline[3].attribution, "direct_reply");
+  assert.equal(timeline[3].attribution, "sourced_direct");
   // Every item has an attribution key, blank where there is none.
   assert.ok(timeline.every((item) => typeof item.attribution === "string"));
   assert.equal(timeline[0].attribution, "");
-  assert.equal(timeline[1].attribution, "direct_reply");
+  assert.equal(timeline[1].attribution, "sourced_direct");
   assert.deepEqual(pre_existing_relationships, [
     { actor: "Old", actor_title: "", competitor_name: "Zoom" }
   ]);
@@ -699,6 +785,9 @@ test("whats_changed counts every match, narrows each group on the server and dat
     }));
   const { client, calls } = clientWith((method, url) => {
     const query = queryOf(url);
+    if (pathOf(url) === "/api/v2/analytics/outreach") {
+      return { data: { replied_count: 14 } };
+    }
     if (pathOf(url).endsWith("/outreach")) {
       // a0 replied inside the window; every other account replied long ago.
       const replyDate = pathOf(url).includes("a0.com")
@@ -764,12 +853,25 @@ test("whats_changed counts every match, narrows each group on the server and dat
       key.startsWith("filter[outreach_last_date]")
     )
   );
-  // Accounts with a reply; only a0's reply falls in the window, and the
-  // count is always a lower bound.
-  assert.equal(result.replies.count, 1);
-  assert.equal(result.replies.count_is_lower_bound, true);
+  // The count is every account that replied in the window, from
+  // /analytics/outreach with the same filters; the items are the checked
+  // accounts whose reply falls in the window (only a0).
+  const analyticsCall = calls.find(
+    (call) => pathOf(call.url) === "/api/v2/analytics/outreach"
+  );
+  const analyticsQuery = queryOf(analyticsCall.url);
+  assert.equal(analyticsQuery.get("start_date"), daysBefore(7));
+  assert.equal(analyticsQuery.get("end_date"), todayIso());
+  assert.equal(analyticsQuery.get("crm_account_owner_email"), "ryan@us.com");
+  assert.equal(analyticsQuery.get("fields"), "replied_count");
+  assert.ok(
+    ![...analyticsQuery.keys()].some((key) => key.startsWith("filter["))
+  );
+  assert.equal(result.replies.count, 14);
+  assert.equal(result.replies.count_is_lower_bound, undefined);
   assert.equal(result.replies.more, true);
-  assert.ok(result.notes.some((note) => /replies .* lower bound/.test(note)));
+  assert.equal(result.replies.items.length, 1);
+  assert.ok(!result.notes.some((note) => /lower bound/.test(note)));
   assert.deepEqual(result.replies.items[0], {
     account_id: "domain:a0.com",
     company_name: "a0",
@@ -780,8 +882,11 @@ test("whats_changed counts every match, narrows each group on the server and dat
   assert.doesNotMatch(JSON.stringify(result), /stale/i);
 });
 
-test("whats_changed keeps every group when a reply check fails on the rate limit", async () => {
+test("whats_changed keeps every group when a reply check fails on the rate limit, and falls back to a lower bound without the replies count", async () => {
   const { client } = clientWith((method, url) => {
+    if (pathOf(url) === "/api/v2/analytics/outreach") {
+      throw new Error("429 rate limited");
+    }
     if (pathOf(url).endsWith("/outreach")) {
       if (!pathOf(url).includes("a0.com")) throw new Error("429 rate limited");
       return {
@@ -817,6 +922,7 @@ test("whats_changed keeps every group when a reply check fails on the rate limit
   );
   assert.equal(result.new_signals.count, 8);
   assert.equal(result.replies.count, 1);
+  assert.equal(result.replies.count_is_lower_bound, true);
   assert.equal(result.replies.more, true);
   assert.ok(result.notes.some((note) => /replies .* lower bound/.test(note)));
 });
@@ -830,7 +936,7 @@ test("change items keep only the window and the matching outcome", () => {
         crm_latest_opp_close_date: "2026-11-20",
         crm_latest_opp_stage: "Closed Won",
         crm_latest_opp_amount: 24000,
-        outreach_attribution: "direct_reply"
+        outreach_attribution: "sourced_direct"
       },
       {
         account_id: "b",
@@ -852,7 +958,7 @@ test("change items keep only the window and the matching outcome", () => {
   );
   assert.equal(
     items[0].summary,
-    "Closed Won (24000); attribution direct_reply."
+    "Closed Won (24000); attribution sourced_direct."
   );
 });
 
@@ -867,11 +973,11 @@ test("the ROI report keeps sourced and influenced apart and says when samples ar
         deals_after_signal_account_count: 6,
         attribution_label_counts: {
           meetings: {
-            direct_reply: 2,
-            driven: 1,
-            assisted: 1,
-            detected: 2,
-            competitive_deal: 1,
+            sourced_direct: 2,
+            sourced_inbound: 1,
+            influenced: 1,
+            spotted_early: 2,
+            heads_up: 1,
             pending_analysis: 0
           }
         }
@@ -898,7 +1004,7 @@ test("the ROI report keeps sourced and influenced apart and says when samples ar
     dealAccounts: [
       {
         account_id: "a",
-        outreach_attribution: "direct_reply",
+        outreach_attribution: "sourced_direct",
         crm_latest_opp_amount: 24000,
         crm_latest_opp_created_date: "2026-09-01",
         crm_latest_opp_stage: "Closed Won",
@@ -906,21 +1012,21 @@ test("the ROI report keeps sourced and influenced apart and says when samples ar
       },
       {
         account_id: "b",
-        outreach_attribution: "driven",
+        outreach_attribution: "sourced_inbound",
         crm_latest_opp_amount: 24000,
         crm_latest_opp_created_date: "2026-10-01",
         crm_latest_opp_stage: "Discovery"
       },
       {
         account_id: "c",
-        outreach_attribution: "assisted",
+        outreach_attribution: "influenced",
         crm_latest_opp_amount: 24000,
         crm_latest_opp_created_date: "2026-10-02",
         crm_latest_opp_stage: "Discovery"
       },
       {
         account_id: "d",
-        outreach_attribution: "direct_reply",
+        outreach_attribution: "sourced_direct",
         crm_latest_opp_amount: 99000,
         crm_latest_opp_created_date: "2026-07-01",
         crm_latest_opp_stage: "Discovery"
@@ -933,11 +1039,14 @@ test("the ROI report keeps sourced and influenced apart and says when samples ar
     pipeline: 48000,
     closed_won: 1,
     closed_won_amount: 24000,
-    definition: "outreach_attribution direct_reply + driven only"
+    definition: "outreach_attribution sourced_direct + sourced_inbound only"
   });
   assert.equal(report.influenced.meetings, 1);
   assert.equal(report.influenced.pipeline, 24000);
-  assert.equal(report.detected.meetings, 2);
+  assert.equal(report.spotted_early.meetings, 2);
+  assert.equal(report.heads_up.meetings, 1);
+  assert.equal(report.detected, undefined);
+  assert.equal(report.competitive_deals, undefined);
   // Unattributed deals after a signal are reported, never folded into sourced.
   assert.equal(report.after_signal.opportunities, 7);
   assert.equal(report.after_signal.pipeline, 575000);
@@ -950,10 +1059,47 @@ test("the ROI report keeps sourced and influenced apart and says when samples ar
   );
 });
 
+test("the ROI report reads pre-rename labels as the current ones (GET-10991)", () => {
+  const report = toRoiReport({
+    period: { start_date: "2026-10-01", end_date: "2026-10-31" },
+    metrics: {
+      "deals-and-meetings": {
+        attribution_label_counts: {
+          // A record the migration has not rewritten yet, next to a new one.
+          meetings: {
+            direct_reply: 1,
+            sourced_direct: 1,
+            driven: 1,
+            assisted: 2,
+            detected: 3,
+            competitive_deal: 4
+          }
+        }
+      }
+    },
+    dealAccounts: [
+      {
+        account_id: "legacy",
+        outreach_attribution: "driven",
+        crm_latest_opp_amount: 5000,
+        crm_latest_opp_created_date: "2026-10-03",
+        crm_latest_opp_stage: "Discovery"
+      }
+    ]
+  });
+  assert.equal(report.sourced.meetings, 3);
+  assert.equal(report.sourced.opportunities, 1);
+  assert.equal(report.sourced.pipeline, 5000);
+  assert.equal(report.influenced.meetings, 2);
+  assert.equal(report.spotted_early.meetings, 3);
+  assert.equal(report.heads_up.meetings, 4);
+  assert.equal(report.deals[0].outreach_attribution, "sourced_inbound");
+});
+
 test("the ROI report counts an account read by both deal queries once", () => {
   const wonInPeriod = {
     account_id: "a",
-    outreach_attribution: "direct_reply",
+    outreach_attribution: "sourced_direct",
     crm_latest_opp_amount: 24000,
     crm_latest_opp_created_date: "2026-10-05",
     crm_latest_opp_stage: "Closed Won",
@@ -983,6 +1129,7 @@ test("get_roi_report narrows deal reads to the caller's attribution and sends no
   const args = GetRoiReportSchema.parse({
     start_date: "2026-10-01",
     end_date: "2026-10-31",
+    // A pre-rename value from the caller is sent in the current vocabulary.
     outreach_attribution: "driven",
     filter: { company_hq_country: "US" }
   });
@@ -996,7 +1143,7 @@ test("get_roi_report narrows deal reads to the caller's attribution and sends no
   assert.ok(dealReads.length >= 2);
   for (const call of dealReads) {
     assert.deepEqual(queryOf(call.url).getAll("outreach_attribution"), [
-      "driven"
+      "sourced_inbound"
     ]);
   }
 
@@ -1005,7 +1152,7 @@ test("get_roi_report narrows deal reads to the caller's attribution and sends no
   await handleGetRoiReport(client, {
     start_date: "2026-10-01",
     end_date: "2026-10-31",
-    outreach_attribution: "detected"
+    outreach_attribution: "spotted_early"
   });
   assert.equal(
     calls.filter((call) => pathOf(call.url) === "/api/v2/accounts").length,
@@ -1078,28 +1225,25 @@ test("get_roi_report turns latest_signal_within_days into a latest_signal_after 
   }
 });
 
-test("export_audience asks the API for a file and maps the contact type", async () => {
+test("export_audience asks the API for a company file and sends no contact type", async () => {
   const { client, calls } = clientWith(() => ({
     data: {
-      format: "contacts",
+      format: "domains",
       row_count: 2,
-      preview: [{ contact_name: "Ann" }],
+      preview: [{ company_domain: "acme.com" }],
       url: "https://cdn.example.com/x.csv"
     }
   }));
   const result = JSON.parse(
-    await handleExportAudience(client, {
-      format: "contacts",
-      contact_type: "engaged",
-      preset: "sell_now"
-    })
+    await handleExportAudience(client, { preset: "sell_now" })
   );
   const query = queryOf(calls[0].url);
   assert.equal(pathOf(calls[0].url), "/api/v2/accounts/export");
-  assert.equal(query.get("contact_type"), "signal_contacts");
+  assert.equal(query.get("format"), "domains");
+  assert.equal(query.get("contact_type"), null);
   assert.equal(query.get("preset"), "sell_now");
   assert.equal(result.url, "https://cdn.example.com/x.csv");
-  assert.equal(result.contact_type, "engaged");
+  assert.equal(result.contact_type, undefined);
 });
 
 test("update_account posts the action and reports the new work_status", async () => {

@@ -14,7 +14,7 @@ Every tool is a thin layer over the published [Letterdrop API v2](https://docs.l
 | `get_account_brief`                     | read   | `GET /accounts/{id}` and its `/outreach`, `/opportunities`, `/buying-committee`, `/job-postings` | Everything about one account: summary, dated timeline, people, outreach, opportunities and job postings.                |
 | `whats_changed`                         | read   | `GET /accounts`                                                                                  | New accounts and signals, outreach, replies, meetings, opportunities and wins/losses in a date window.                  |
 | `get_roi_report`                        | read   | `GET /analytics/*`, `/accounts`                                                                  | Sourced and influenced meetings, pipeline and wins for a period, win rate with sample sizes, and caveats.               |
-| `export_audience`                       | read   | `GET /accounts/export`                                                                           | A domain, company page or contact list as a CSV link, with a 10-row preview.                                            |
+| `export_audience`                       | read   | `GET /accounts/export`                                                                           | A domain or company page list as a CSV link, with a 10-row preview. Contact lists are not exportable yet.               |
 | `update_account`                        | write  | `POST /accounts/{id}/actions`                                                                    | Claim, unclaim, dismiss, undismiss or confirm an account, in Letterdrop only (never the CRM).                           |
 | `list_target_accounts`                  | read   | `GET /target-accounts`                                                                           | The companies on the Target Accounts page.                                                                              |
 | `add_target_accounts`                   | write  | `POST /target-accounts`                                                                          | Add companies by domain; an existing account is updated, not duplicated.                                                |
@@ -28,7 +28,7 @@ Every tool is a thin layer over the published [Letterdrop API v2](https://docs.l
 | `list_workspaces`                       | read   | `GET /workspaces`                                                                                | The workspaces this connection can see, with the active one flagged.                                                    |
 | `set_active_workspace`                  | write  | `PUT /workspaces/active`                                                                         | Switches which workspace the other tools read, without reconnecting.                                                    |
 
-Every tool carries a `title` and the `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` annotations. `openWorldHint` is false throughout: every tool acts only on the caller's own Letterdrop workspace. `remove_target_accounts` and the two Knowledge Base updates are marked destructive, because they remove or replace stored data.
+Every tool carries a `title` and the `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` annotations. `openWorldHint` is false throughout: every tool acts only on the caller's own Letterdrop workspace. `update_account`, `remove_target_accounts` and the two Knowledge Base updates are marked destructive, because they remove or replace stored data (a claim can replace a teammate's claim).
 
 The server also publishes one prompt and one resource (`letterdrop://guides/orchestration-playbook`) explaining how to use these tools together.
 
@@ -48,16 +48,15 @@ The server also publishes one prompt and one resource (`letterdrop://guides/orch
 
 ### What it returns
 
-Business contact details only, for people at the accounts in your workspace:
-name, job title, employer, company domain, public professional profile link,
-business email (an address on the employer's domain; consumer mailboxes such as
-Gmail are filtered out before anything is returned) and business or direct-dial
-phone. Locations are the company's headquarters city and country, never a
-person's own. It also returns your own CRM records and your teammates' names
-and work email addresses.
+Business contact details, for people at the accounts in your workspace: name,
+job title, employer, company domain, public professional profile link, email
+(consumer mailboxes such as Gmail are filtered out) and phone number as provided
+by business-contact data providers (it may be a mobile number). The audience
+export does not offer contact lists for now. Locations are the company's
+headquarters city and country, never a person's own. It also returns your own
+CRM records and your teammates' names and work email addresses.
 
-It never returns personal email addresses, personal phone numbers, dates of
-birth, home addresses or a person's location. It does not look up new contact
+It never returns dates of birth, home addresses or a person's location. It does not look up new contact
 details, contact anyone, or send email, messages or sequences.
 
 ### Where the data comes from

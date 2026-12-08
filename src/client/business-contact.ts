@@ -4,9 +4,9 @@
  * Every tool that returns a person runs its output through this module, so
  * the rules live in one place:
  *
- * - a person's email is published as `businessEmail`, and only when it is on a
- *   business domain (consumer mailboxes are filtered out); their phone as
- *   `businessPhone`. No personal email or personal phone is ever returned.
+ * - a person's email is published as `businessEmail`, and only when it is not
+ *   on a consumer mailbox domain (consumer mailboxes are filtered out); their
+ *   phone as `businessPhone`, as provided by enrichment (it may be a mobile).
  * - signal dates and summaries use the names `signals`, `signalDate`,
  *   `firstSignalDate`, `latestSignalDate` and `latestSignalSummary`.
  * - the profile link and the per-channel recommendation flags carry the
@@ -56,25 +56,61 @@ const CONSUMER_EMAIL_DOMAINS = new Set([
   "126.com",
   "fastmail.com",
   "hey.com",
-  "tutanota.com"
+  "tutanota.com",
+  // US and UK internet providers.
+  "comcast.net",
+  "att.net",
+  "sbcglobal.net",
+  "verizon.net",
+  "btinternet.com",
+  // Regional providers.
+  "bk.ru",
+  "inbox.ru",
+  "list.ru",
+  "foxmail.com",
+  "yeah.net",
+  "rediffmail.com",
+  "naver.com",
+  "hanmail.net",
+  // Relay addresses: they forward to a personal mailbox.
+  "duck.com",
+  "privaterelay.appleid.com"
 ]);
 
+// Providers with a domain per country (aol.co.uk, gmx.fr, yandex.ua, ...).
 const CONSUMER_EMAIL_DOMAIN_PREFIXES = [
   "yahoo.",
   "hotmail.",
   "outlook.",
   "live.",
-  "gmail."
+  "gmail.",
+  "aol.",
+  "gmx.",
+  "yandex.",
+  "protonmail.",
+  "msn."
 ];
+
+/** A consumer domain itself or any subdomain of one. */
+const isConsumerDomain = (domain: string) => {
+  const labels = domain.split(".");
+  return labels.some((_label, index) =>
+    CONSUMER_EMAIL_DOMAINS.has(labels.slice(index).join("."))
+  );
+};
+
+// One address only: a value holding two (`a@acme.com; b@gmail.com`) or
+// anything with spaces is not published.
+const SINGLE_ADDRESS_PATTERN = /^[^\s,;@]+@[^\s,;@]+$/;
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 /** The address when it is on a business domain; "" for a consumer mailbox. */
 export function businessEmailOf(value: unknown): string {
   const address = text(value).trim();
-  const domain = address.split("@")[1]?.toLowerCase() || "";
-  if (!domain) return "";
-  if (CONSUMER_EMAIL_DOMAINS.has(domain)) return "";
+  if (!SINGLE_ADDRESS_PATTERN.test(address)) return "";
+  const domain = address.split("@")[1].toLowerCase();
+  if (isConsumerDomain(domain)) return "";
   if (
     CONSUMER_EMAIL_DOMAIN_PREFIXES.some((prefix) => domain.startsWith(prefix))
   ) {
