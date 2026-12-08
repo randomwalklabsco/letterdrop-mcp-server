@@ -57,6 +57,11 @@ const BUYER_FILTERS_SECTION = `## Buyer filters and company context
 - \`get_knowledge_base_company_context\` returns what the user's company does and who it sells to, from the Knowledge Base. Read it whenever you need their offer, for example to write outreach, instead of asking the user to describe their company.
 - \`update_knowledge_base_company_context\` replaces that text. It is a write that steers AI-generated outreach and account research and may regenerate the closed-won profile, so confirm the exact new text with the user first.`;
 
+const TEAM_ACTIVITY_AND_WORKFLOWS_SECTION = `## Activity toward your own team, and workflows
+
+- \`get_activity_leads\` lists people showing activity on the workspace's own team members' and company pages' content and profiles, newest first. This is activity toward the user's team, not a competitor signal; do not mix the two when you report. Use \`activity_types: ["connection_accepted"]\` with dates for invitations accepted in a window.
+- \`get_workflow\` describes one automation workflow (its source, filters and actions in order). \`get_workflow_lead_execution\` shows how one person moved through it: each step's status and the reason a filter passed or failed. Use them to answer "why did (or didn't) this person get contacted?". Both need the workflow's id, the last part of its URL in the app; ask for it if the user has not given it.`;
+
 const WORKSPACES_SECTION = `## Workspaces
 
 - \`list_workspaces\` names the workspaces this connection can see and flags the active one. Every other tool reads the active workspace, so check it before reporting numbers to a user who has more than one.
@@ -64,8 +69,8 @@ const WORKSPACES_SECTION = `## Workspaces
 
 /**
  * The playbook for this server: the competitor accounts tools, target
- * accounts, vendors in your category, the Knowledge Base, and the workspace it is
- * all read from.
+ * accounts, vendors in your category, the Knowledge Base, activity toward the
+ * workspace's own team, workflows, and the workspace it is all read from.
  *
  * It names only tools this server registers — guidance that points a client at
  * a tool it was never offered is worse than none. A test enforces that.
@@ -75,7 +80,7 @@ export const LETTERDROP_ORCHESTRATION_PLAYBOOK = [
 
 Use this playbook when answering questions about which accounts are in a competitor's sales cycle, who at those accounts to reach, what changed, what Letterdrop is worth, and what the CRM says about them.
 
-This connector cannot contact anyone on the workspace's behalf and it cannot create or run outreach sequences. When a user asks for those, say so plainly and hand back the recommendation instead of attempting it. Its writes stay inside Letterdrop: an account's claim or dismissal, the target account list, the Knowledge Base, and which of the user's workspaces it reads.`,
+This connector cannot contact anyone on the workspace's behalf and it cannot create or run outreach sequences. When a user asks for those, say so plainly and hand back the recommendation instead of attempting it. It can read how a workflow treated a person but cannot change a workflow. Its writes stay inside Letterdrop: an account's claim or dismissal, the target account list, the Knowledge Base, and which of the user's workspaces it reads.`,
   WHAT_TO_DO_SECTION,
   `## Core rules
 
@@ -87,5 +92,6 @@ This connector cannot contact anyone on the workspace's behalf and it cannot cre
   PEOPLE_SECTION,
   TARGET_ACCOUNTS_SECTION,
   BUYER_FILTERS_SECTION,
+  TEAM_ACTIVITY_AND_WORKFLOWS_SECTION,
   WORKSPACES_SECTION
 ].join("\n\n");

@@ -775,3 +775,127 @@ test("any other failure is an error result without a challenge", () => {
   assert.equal(result._meta, undefined);
   assert.equal(result.content[0].text, "Error: Rate limited");
 });
+
+// ── GET-10953: activity toward the team, and workflows ────────────────────────────────────
+
+test("activity leads are read over v2 with the old argument names", async () => {
+  const { client, calls } = fakeLetterbox({
+    "GET /api/v2/engagements": envelope(
+      {
+        engagements: [
+          {
+            engagement_type: "comment",
+            engagement_date: "2026-12-01T10:00:00.000Z",
+            contact_name: "Jane Doe",
+            contact_job_title: "VP Finance",
+            contact_seniority: "VP",
+            contact_country: "United States",
+            contact_region: "California",
+            [NETWORK_KEY]: "https://example.com/in/janedoe",
+            contact_personal_email: "jane@gmail.com",
+            company_name: "Acme",
+            company_domain: "acme.com",
+            company_industry: "Software",
+            company_size: "51-200",
+            company_hq_country: "United States",
+            engaged_with_name: "Sam Seller",
+            post_url: "https://example.com/posts/1",
+            comment_text: "Great point"
+          }
+        ]
+      },
+      { pagination: { total: 120, has_more: true, next_cursor: "next" } }
+    )
+  });
+  const result = JSON.parse(
+    await toolHandlers.get_activity_leads(client, {
+      start_date: "2026-11-01",
+      activity_types: ["comment", "followed_company", "organization_follower"],
+      job_titles: ["VP Finance"],
+      locations: ["United States"],
+      limit: 10
+    })
+  );
+  const [lead] = result.leads;
+  assert.equal(lead.contact_profile_url, "https://example.com/in/janedoe");
+  assert.equal(lead.comment_text, "Great point");
+  assert.equal(lead.engaged_with_name, "Sam Seller");
+  assertBusinessOnly(result, "activity leads");
+  assert.deepEqual(result.pagination, {
+    total: 120,
+    has_more: true,
+    next_cursor: "next"
+  });
+  assert.deepEqual(queryOf(calls[0]), {
+    start_date: ["2026-11-01"],
+    engagement_type: ["comment", "company_follow"],
+    contact_job_titles: ["VP Finance"],
+    contact_countries: ["United States"],
+    page_size: ["10"]
+  });
+});
+
+test("a workflow and one person's run are read over v2", async () => {
+  const workflow = {
+    workflow_id: "wf1",
+    workflow_name: "Engaged leads",
+    workflow_status: "active",
+    steps: [
+      {
+        step_id: "n1",
+        step_kind: "source",
+        step_label: "Post engagers",
+        next_step_ids: ["n2"]
+      }
+    ]
+  };
+  const run = {
+    workflow_run_id: "run1",
+    workflow_id: "wf1",
+    run_matched_by: "email",
+    contact_name: "Jane Doe",
+    [NETWORK_KEY]: "https://example.com/in/janedoe",
+    run_status: "Completed",
+    steps: [
+      {
+        step_id: "n2",
+        step_kind: "filter",
+        step_status: "Failed",
+        step_reason: "Title is not on the buyer list",
+        step_details: []
+      }
+    ]
+  };
+  const { client, calls } = fakeLetterbox({
+    "GET /api/v2/workflows/wf1": envelope(workflow),
+    "GET /api/v2/workflows/wf1/runs/lookup": envelope(run)
+  });
+  const gotWorkflow = JSON.parse(
+    await toolHandlers.get_workflow(client, { workflow_id: "wf1" })
+  );
+  assert.deepEqual(gotWorkflow, workflow);
+
+  const gotRun = JSON.parse(
+    await toolHandlers.get_workflow_lead_execution(client, {
+      workflow_id: "wf1",
+      lead: "jane@acme.com"
+    })
+  );
+  assert.equal(gotRun.steps[0].step_reason, "Title is not on the buyer list");
+  assert.equal(gotRun.contact_profile_url, "https://example.com/in/janedoe");
+  assertBusinessOnly(gotRun, "workflow run");
+  assert.deepEqual(queryOf(calls[1]), { contact: ["jane@acme.com"] });
+});
+
+test("the activity and workflow tools are read-only", () => {
+  for (const name of [
+    "get_activity_leads",
+    "get_workflow",
+    "get_workflow_lead_execution"
+  ]) {
+    const tool = tools.find((candidate) => candidate.name === name);
+    assert.equal(tool.annotations.readOnlyHint, true, name);
+    assert.equal(tool.annotations.destructiveHint, false, name);
+    assert.equal(tool.annotations.openWorldHint, false, name);
+  }
+});

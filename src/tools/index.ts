@@ -91,6 +91,21 @@ import {
   UpdateKnowledgeBaseCompanyContextSchema
 } from "./knowledge-base-company-context-update.js";
 import {
+  activityLeadsTool,
+  handleActivityLeads,
+  ActivityLeadsSchema
+} from "./activity-leads.js";
+import {
+  getWorkflowTool,
+  handleGetWorkflow,
+  GetWorkflowSchema
+} from "./workflow-get.js";
+import {
+  getWorkflowLeadExecutionTool,
+  handleGetWorkflowLeadExecution,
+  GetWorkflowLeadExecutionSchema
+} from "./workflow-lead-execution.js";
+import {
   listWorkspacesTool,
   handleListWorkspaces,
   ListWorkspacesSchema
@@ -120,6 +135,9 @@ export const readOnlyToolNames = new Set<string>([
   "list_vendors",
   "get_knowledge_base_buyer_filters",
   "get_knowledge_base_company_context",
+  "get_activity_leads",
+  "get_workflow",
+  "get_workflow_lead_execution",
   "list_workspaces"
 ]);
 
@@ -145,6 +163,9 @@ const toolTitles: Record<string, string> = {
   update_knowledge_base_buyer_filters: "Update Buyer Filters",
   get_knowledge_base_company_context: "Get Company Context",
   update_knowledge_base_company_context: "Update Company Context",
+  get_activity_leads: "Get Activity Leads",
+  get_workflow: "Get Workflow",
+  get_workflow_lead_execution: "Get a Lead's Workflow Run",
   list_workspaces: "List Workspaces",
   set_active_workspace: "Set Active Workspace"
 };
@@ -249,6 +270,9 @@ const baseTools = [
   updateKnowledgeBaseBuyerFiltersTool,
   getKnowledgeBaseCompanyContextTool,
   updateKnowledgeBaseCompanyContextTool,
+  activityLeadsTool,
+  getWorkflowTool,
+  getWorkflowLeadExecutionTool,
   listWorkspacesTool,
   setActiveWorkspaceTool
 ];
@@ -276,6 +300,9 @@ export const toolHandlers = {
   get_knowledge_base_company_context: handleGetKnowledgeBaseCompanyContext,
   update_knowledge_base_company_context:
     handleUpdateKnowledgeBaseCompanyContext,
+  get_activity_leads: handleActivityLeads,
+  get_workflow: handleGetWorkflow,
+  get_workflow_lead_execution: handleGetWorkflowLeadExecution,
   list_workspaces: handleListWorkspaces,
   set_active_workspace: handleSetActiveWorkspace
 };
@@ -300,6 +327,9 @@ export const toolSchemas = {
   get_knowledge_base_company_context: GetKnowledgeBaseCompanyContextSchema,
   update_knowledge_base_company_context:
     UpdateKnowledgeBaseCompanyContextSchema,
+  get_activity_leads: ActivityLeadsSchema,
+  get_workflow: GetWorkflowSchema,
+  get_workflow_lead_execution: GetWorkflowLeadExecutionSchema,
   list_workspaces: ListWorkspacesSchema,
   set_active_workspace: SetActiveWorkspaceSchema
 };
