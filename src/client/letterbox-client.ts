@@ -79,7 +79,8 @@ export function isUnauthorizedError(error: unknown): boolean {
 export function toApiV2RetryDelaySeconds(error: unknown): number | null {
   if (!axios.isAxiosError(error) || error.response?.status !== 429) return null;
   const config = error.config as
-    (InternalAxiosRequestConfig & { apiV2Retried?: boolean }) | undefined;
+    | (InternalAxiosRequestConfig & { apiV2Retried?: boolean })
+    | undefined;
   if (
     !config ||
     config.apiV2Retried ||
@@ -462,6 +463,26 @@ export class LetterboxClient {
       `/workflows/${encodeURIComponent(workflowId)}`
     );
     return this.dataOf(envelope, "Get workflow");
+  }
+
+  // GET-11021: anyone's public profile and recent content, by profile URL.
+  async lookupPublicProfile(
+    query: QueryPairs
+  ): Promise<{ public_profile: Row; data_as_of: string | null }> {
+    const envelope = await this.getApiV2<
+      ApiV2Envelope<{ public_profile?: Row }>
+    >("/public-profiles/lookup", query);
+    const data = this.dataOf(envelope, "Get public profile");
+    if (!data.public_profile) {
+      throw new LetterboxApiError(
+        "Get public profile returned no profile.",
+        null
+      );
+    }
+    return {
+      public_profile: data.public_profile,
+      data_as_of: envelope?.meta?.data_as_of ?? null
+    };
   }
 
   async lookupWorkflowRun(workflowId: string, contact: string): Promise<Row> {

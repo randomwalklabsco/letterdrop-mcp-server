@@ -60,7 +60,14 @@ const BUYER_FILTERS_SECTION = `## Buyer filters and company context
 const TEAM_ACTIVITY_AND_WORKFLOWS_SECTION = `## Activity toward your own team, and workflows
 
 - \`get_activity_leads\` lists people showing activity on the workspace's own team members' and company pages' content and profiles, newest first. This is activity toward the user's team, not a competitor signal; do not mix the two when you report. Use \`activity_types: ["connection_accepted"]\` with dates for invitations accepted in a window.
-- \`get_workflow\` describes one automation workflow (its source, filters and actions in order). \`get_workflow_lead_execution\` shows how one person moved through it: each step's status and the reason a filter passed or failed. Use them to answer "why did (or didn't) this person get contacted?". Both need the workflow's id, the last part of its URL in the app; ask for it if the user has not given it.`;
+- \`get_workflow\` describes one automation workflow (its source, filters and actions in order). \`get_workflow_lead_execution\` shows how one person moved through it: each step's status and the reason a filter passed or failed. Use them to answer "why did (or didn't) this person get contacted?". Both need the workflow's id, the last part of its URL in the app; ask for it if the user has not given it.
+
+## One person's public profile
+
+- \`get_public_profile\` takes a person's profile URL and returns their public profile (current title, about, job history, education, skills, interests, projects) and their content from the last 90 days: their own content, content they shared and comments they left, newest first. It works for anyone, not only people in the workspace. Use it to research someone before outreach, or to check whether a list of people has put out content on a topic the user cares about, then judge relevance yourself from \`content_text\`.
+- It needs the profile URL; it does not search by name. To find people at an account, use \`get_account_brief\`.
+- An uncached lookup uses workspace credits and the same person is cached for a day, so do not call it again for someone you already looked up in this conversation. Pass \`max_content: 0\` when you only need the profile.
+- A not-found answer means the profile is private, deleted or could not be read; say so rather than guessing who the person is.`;
 
 const WORKSPACES_SECTION = `## Workspaces
 

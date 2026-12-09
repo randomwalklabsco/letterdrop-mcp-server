@@ -37,6 +37,7 @@ const EXPECTED_TOOL_NAMES = [
   "get_activity_leads",
   "get_workflow",
   "get_workflow_lead_execution",
+  "get_public_profile",
   "list_workspaces",
   "set_active_workspace"
 ];
@@ -108,9 +109,13 @@ test("every tool carries a title and all four hints as booleans", () => {
   }
 });
 
-test("no tool reaches outside the caller's workspace", () => {
+test("only get_public_profile reaches outside the caller's workspace", () => {
   for (const tool of tools) {
-    assert.equal(tool.annotations.openWorldHint, false, tool.name);
+    assert.equal(
+      tool.annotations.openWorldHint,
+      tool.name === "get_public_profile",
+      tool.name
+    );
   }
 });
 

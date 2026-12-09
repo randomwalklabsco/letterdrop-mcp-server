@@ -106,6 +106,11 @@ import {
   GetWorkflowLeadExecutionSchema
 } from "./workflow-lead-execution.js";
 import {
+  getPublicProfileTool,
+  handleGetPublicProfile,
+  GetPublicProfileSchema
+} from "./public-profile-get.js";
+import {
   listWorkspacesTool,
   handleListWorkspaces,
   ListWorkspacesSchema
@@ -138,6 +143,7 @@ export const readOnlyToolNames = new Set<string>([
   "get_activity_leads",
   "get_workflow",
   "get_workflow_lead_execution",
+  "get_public_profile",
   "list_workspaces"
 ]);
 
@@ -166,6 +172,7 @@ const toolTitles: Record<string, string> = {
   get_activity_leads: "Get Activity Leads",
   get_workflow: "Get Workflow",
   get_workflow_lead_execution: "Get a Lead's Workflow Run",
+  get_public_profile: "Get Public Profile",
   list_workspaces: "List Workspaces",
   set_active_workspace: "Set Active Workspace"
 };
@@ -206,6 +213,9 @@ const idempotentWriteToolNames = new Set<string>([
   "remove_target_accounts"
 ]);
 
+// Tools whose results come from outside the caller's workspace (GET-11021).
+export const openWorldToolNames = new Set<string>(["get_public_profile"]);
+
 export interface ToolAnnotations {
   title: string;
   readOnlyHint: boolean;
@@ -245,9 +255,10 @@ function withSafetyAnnotations<
       readOnlyHint: readOnly,
       destructiveHint: destructive,
       idempotentHint: readOnly || idempotentWriteToolNames.has(tool.name),
-      // Every tool acts only on the caller's own Letterdrop workspace, a
-      // bounded private domain; none reaches the open web.
-      openWorldHint: false
+      // Every other tool acts only on the caller's own Letterdrop workspace, a
+      // bounded private domain. get_public_profile reads public data about
+      // anyone, outside the workspace.
+      openWorldHint: openWorldToolNames.has(tool.name)
     }
   };
 }
@@ -273,6 +284,7 @@ const baseTools = [
   activityLeadsTool,
   getWorkflowTool,
   getWorkflowLeadExecutionTool,
+  getPublicProfileTool,
   listWorkspacesTool,
   setActiveWorkspaceTool
 ];
@@ -303,6 +315,7 @@ export const toolHandlers = {
   get_activity_leads: handleActivityLeads,
   get_workflow: handleGetWorkflow,
   get_workflow_lead_execution: handleGetWorkflowLeadExecution,
+  get_public_profile: handleGetPublicProfile,
   list_workspaces: handleListWorkspaces,
   set_active_workspace: handleSetActiveWorkspace
 };
@@ -330,6 +343,7 @@ export const toolSchemas = {
   get_activity_leads: ActivityLeadsSchema,
   get_workflow: GetWorkflowSchema,
   get_workflow_lead_execution: GetWorkflowLeadExecutionSchema,
+  get_public_profile: GetPublicProfileSchema,
   list_workspaces: ListWorkspacesSchema,
   set_active_workspace: SetActiveWorkspaceSchema
 };

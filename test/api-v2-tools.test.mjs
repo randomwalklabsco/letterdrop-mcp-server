@@ -1004,3 +1004,155 @@ test("the activity and workflow tools are read-only", () => {
     assert.equal(tool.annotations.openWorldHint, false, name);
   }
 });
+
+// GET-11021
+test("get_public_profile looks up the URL and publishes without the person's own location", async () => {
+  const profile = {
+    contact_name: "Jane Doe",
+    contact_job_title: "VP Customer Experience",
+    contact_location: "London, England, United Kingdom",
+    [NETWORK_KEY]: "https://example.com/in/jane-doe",
+    contact_about: "I build support teams.",
+    contact_skills: ["Support"],
+    contact_interests: [],
+    contact_follower_count: 4210,
+    positions: [
+      {
+        company_name: "Acme",
+        company_domain: "acme.com",
+        company_network_url: "https://example.com/company/acme",
+        position_title: "VP Customer Experience",
+        position_location: "London",
+        position_start_month: "2024-03",
+        position_end_month: "",
+        position_is_current: true
+      }
+    ],
+    education: [],
+    projects: [],
+    content: [
+      {
+        content_id: "c-1",
+        content_url: "https://example.com/content/1",
+        content_date: "2026-12-02",
+        content_text: "Video support cut repeat visits.",
+        content_type: "original",
+        content_reaction_count: 87,
+        content_comment_count: 12
+      }
+    ]
+  };
+  const { client, calls } = fakeLetterbox({
+    "GET /api/v2/public-profiles/lookup": envelope({ public_profile: profile })
+  });
+
+  const got = JSON.parse(
+    await toolHandlers.get_public_profile(
+      client,
+      toolSchemas.get_public_profile.parse({
+        profile_url: " https://www.example.com/in/jane-doe ",
+        content_within_days: 30,
+        max_content: 5
+      })
+    )
+  );
+
+  const query = queryOf(calls[0]);
+  assert.deepEqual(Object.keys(query).sort(), [
+    "contact_linkedin_url",
+    "content_within_days",
+    "max_content"
+  ]);
+  assert.deepEqual(query.content_within_days, ["30"]);
+  assert.deepEqual(query.max_content, ["5"]);
+  assert.equal(got.data_as_of, "2026-12-01T00:00:00.000Z");
+  assert.equal(got.public_profile.contact_location, undefined);
+  assert.equal(
+    got.public_profile.contact_profile_url,
+    "https://example.com/in/jane-doe"
+  );
+  assert.equal(
+    got.public_profile.positions[0].company_page_url,
+    "https://example.com/company/acme"
+  );
+  assert.equal(got.public_profile.positions[0].position_location, "London");
+  assert.equal(got.public_profile.content[0].content_type, "original");
+});
+
+test("get_public_profile sends only the URL by default and reports a missing profile neutrally", async () => {
+  const { client, calls } = fakeLetterbox({
+    "GET /api/v2/public-profiles/lookup": () => ({
+      status: 404,
+      body: {
+        error: {
+          code: "public_profile_not_found",
+          message: "No public profile found for that URL."
+        }
+      }
+    })
+  });
+  await assert.rejects(
+    toolHandlers.get_public_profile(client, { profile_url: "x/in/gone" }),
+    (error) =>
+      error instanceof LetterboxApiError &&
+      error.status === 404 &&
+      error.code === "public_profile_not_found" &&
+      error.message === "No public profile found for that URL."
+  );
+  assert.deepEqual(Object.keys(queryOf(calls[0])), ["contact_linkedin_url"]);
+});
+
+test("get_public_profile explains a rejected URL in its own parameter names", async () => {
+  const { client } = fakeLetterbox({
+    "GET /api/v2/public-profiles/lookup": () => ({
+      status: 422,
+      body: {
+        error: {
+          code: "invalid_request",
+          message:
+            "contact_linkedin_url: must be a person's profile URL; max_content: Number must be less than or equal to 100"
+        }
+      }
+    })
+  });
+  await assert.rejects(
+    toolHandlers.get_public_profile(client, {
+      profile_url: "https://example.com/company/acme"
+    }),
+    (error) =>
+      error.status === 422 &&
+      // The API's own reasons survive, in the tool's parameter names.
+      error.message ===
+        "profile_url: must be a person's profile URL; max_content: Number must be less than or equal to 100" &&
+      !/linkedin/i.test(error.message)
+  );
+});
+
+test("get_public_profile is a read-only tool whose text never names the network", () => {
+  const tool = tools.find(
+    (candidate) => candidate.name === "get_public_profile"
+  );
+  assert.equal(tool.title, "Get Public Profile");
+  assert.equal(tool.annotations.readOnlyHint, true);
+  assert.equal(tool.annotations.destructiveHint, false);
+  assert.equal(tool.annotations.openWorldHint, true);
+  assert.deepEqual(tool.inputSchema.required, ["profile_url"]);
+  const published = JSON.stringify({
+    description: tool.description,
+    inputSchema: tool.inputSchema
+  });
+  assert.doesNotMatch(published, /linked ?in|posts?\b|scrap/i);
+  assert.match(tool.description, /get_account_brief/);
+  assert.throws(() =>
+    toolSchemas.get_public_profile.parse({
+      profile_url: "https://example.com/in/x",
+      max_content: 101
+    })
+  );
+  assert.throws(() =>
+    toolSchemas.get_public_profile.parse({
+      profile_url: "https://example.com/in/x",
+      content_within_days: 0
+    })
+  );
+});

@@ -5,8 +5,8 @@
  * competitor accounts tools (prioritize, find, brief, what changed, ROI,
  * export, claim/dismiss), target accounts and their job changes, vendors in
  * your category, the Knowledge Base, activity toward the workspace's own
- * team, a workflow and one person's run through it, and the workspace list
- * and switch.
+ * team, a workflow and one person's run through it, anyone's public profile
+ * and recent content, and the workspace list and switch.
  * Nothing on it can contact anyone on a customer's behalf, or arm a sequence
  * that would.
  */
