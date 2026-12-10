@@ -25,13 +25,14 @@ Every tool is a thin layer over the published [Letterdrop API v2](https://docs.l
 | `update_knowledge_base_buyer_filters`   | write  | `PUT /buyer-filters`                                                                             | Updates that definition; each list sent replaces the stored list, lists left out are kept.                              |
 | `get_knowledge_base_company_context`    | read   | `GET /company-context`                                                                           | What the workspace's company does and who it sells to.                                                                  |
 | `update_knowledge_base_company_context` | write  | `PUT /company-context`                                                                           | Replaces that text.                                                                                                     |
-| `get_activity_leads`                    | read   | `GET /engagements`                                                                               | People showing activity on your own team's content and profiles.                                                           |
+| `get_activity_leads`                    | read   | `GET /engagements`                                                                               | People showing activity on your own team's content and profiles.                                                        |
 | `get_workflow`                          | read   | `GET /workflows/{id}`                                                                            | One workflow's steps in order (source, filters, actions), without their settings.                                       |
 | `get_workflow_lead_execution`           | read   | `GET /workflows/{id}/runs/lookup`                                                                | How one person moved through a workflow: each step's status and the reason it passed, failed or was skipped.            |
+| `get_public_profile`                    | read   | `GET /public-profiles/lookup`                                                                    | Anyone's public profile from their profile URL, and their content from the last 90 days.                                |
 | `list_workspaces`                       | read   | `GET /workspaces`                                                                                | The workspaces this connection can see, with the active one flagged.                                                    |
 | `set_active_workspace`                  | write  | `PUT /workspaces/active`                                                                         | Switches which workspace the other tools read, without reconnecting.                                                    |
 
-Every tool carries a `title` and the `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` annotations. `openWorldHint` is false throughout: every tool acts only on the caller's own Letterdrop workspace. `update_account`, `remove_target_accounts` and the two Knowledge Base updates are marked destructive, because they remove or replace stored data (a claim can replace a teammate's claim).
+Every tool carries a `title` and the `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` annotations. `openWorldHint` is false on every tool but `get_public_profile`: the others act only on the caller's own Letterdrop workspace, while `get_public_profile` reads public data about a person the caller names. `update_account`, `remove_target_accounts` and the two Knowledge Base updates are marked destructive, because they remove or replace stored data (a claim can replace a teammate's claim).
 
 The server also publishes one prompt and one resource (`letterdrop://guides/orchestration-playbook`) explaining how to use these tools together.
 
@@ -59,6 +60,12 @@ export does not offer contact lists for now. Locations are the company's
 headquarters city and country, never a person's own. It also returns your own
 CRM records and your teammates' names and work email addresses.
 
+`get_public_profile` also returns, for one profile URL the user supplies, that
+person's public professional profile (name, title, about, job history,
+education, skills, interests, projects, follower count, photo) and their public
+professional content from the last 90 days. It works for people outside the
+workspace too, and is read on request, one person at a time.
+
 It never returns dates of birth, home addresses or a person's location. It does not look up new contact
 details, contact anyone, or send email, messages or sequences.
 
@@ -72,9 +79,12 @@ details, contact anyone, or send email, messages or sequences.
    may be evaluating a competitor. It does not read private messages, track
    anyone off-platform or across the web, or collect anything outside a
    professional context.
-2. **Your own CRM.** Accounts, contacts, deals and activity your workspace has
+2. **Public professional profiles and content.** For `get_public_profile`
+   only: what a person has made public on their professional profile, and
+   the content they published, shared or commented on publicly.
+3. **Your own CRM.** Accounts, contacts, deals and activity your workspace has
    connected.
-3. **Business-contact data providers.** Business email and phone for a
+4. **Business-contact data providers.** Business email and phone for a
    contact, sourced from [DATA PROVIDERS].
 
 ### Legal basis
