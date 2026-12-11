@@ -121,6 +121,24 @@ import {
   SetActiveWorkspaceSchema
 } from "./set-active-workspace.js";
 
+import {
+  adsStatusTool,
+  handleAdsStatus,
+  AdsStatusSchema,
+  adsSyncAudienceTool,
+  handleAdsSyncAudience,
+  AdsSyncAudienceSchema,
+  adsCreateCampaignTool,
+  handleAdsCreateCampaign,
+  AdsCreateCampaignSchema,
+  adsAddAdTool,
+  handleAdsAddAd,
+  AdsAddAdSchema,
+  adsUpdateCampaignTool,
+  handleAdsUpdateCampaign,
+  AdsUpdateCampaignSchema
+} from "./ads.js";
+
 /**
  * Tools that only read. Two things key off this set: the safety annotations
  * below, and which tools a read-only grant is offered and allowed to call (see
@@ -144,7 +162,8 @@ export const readOnlyToolNames = new Set<string>([
   "get_workflow",
   "get_workflow_lead_execution",
   "get_public_profile",
-  "list_workspaces"
+  "list_workspaces",
+  "ads_status"
 ]);
 
 /**
@@ -174,7 +193,12 @@ const toolTitles: Record<string, string> = {
   get_workflow_lead_execution: "Get a Lead's Workflow Run",
   get_public_profile: "Get Public Profile",
   list_workspaces: "List Workspaces",
-  set_active_workspace: "Set Active Workspace"
+  set_active_workspace: "Set Active Workspace",
+  ads_status: "Ads Status",
+  ads_sync_audience: "Sync Ads Audience",
+  ads_create_campaign: "Create Ads Campaign",
+  ads_add_ad: "Add an Ad",
+  ads_update_campaign: "Update Ads Campaign"
 };
 
 /**
@@ -192,7 +216,9 @@ export const destructiveToolNames = new Set<string>([
   "remove_target_accounts",
   // A claim overwrites a teammate's claim; unclaim and undismiss clear state
   // whoever set it.
-  "update_account"
+  "update_account",
+  // Changes a live budget, or turns a campaign on (spends money) or off.
+  "ads_update_campaign"
 ]);
 
 /**
@@ -210,11 +236,23 @@ const idempotentWriteToolNames = new Set<string>([
   "update_knowledge_base_company_context",
   "set_active_workspace",
   "add_target_accounts",
-  "remove_target_accounts"
+  "remove_target_accounts",
+  // GET-11006: a rerun leaves what exists alone; a repeated update sets the
+  // same budget or status.
+  "ads_sync_audience",
+  "ads_update_campaign"
 ]);
 
-// Tools whose results come from outside the caller's workspace (GET-11021).
-export const openWorldToolNames = new Set<string>(["get_public_profile"]);
+// Tools whose results come from outside the caller's workspace (GET-11021),
+// or that act outside it (GET-11006: the customer's ad account).
+export const openWorldToolNames = new Set<string>([
+  "get_public_profile",
+  "ads_status",
+  "ads_sync_audience",
+  "ads_create_campaign",
+  "ads_add_ad",
+  "ads_update_campaign"
+]);
 
 export interface ToolAnnotations {
   title: string;
@@ -257,7 +295,8 @@ function withSafetyAnnotations<
       idempotentHint: readOnly || idempotentWriteToolNames.has(tool.name),
       // Every other tool acts only on the caller's own Letterdrop workspace, a
       // bounded private domain. get_public_profile reads public data about
-      // anyone, outside the workspace.
+      // anyone, outside the workspace; the ads_* tools act in the
+      // customer's ad account.
       openWorldHint: openWorldToolNames.has(tool.name)
     }
   };
@@ -286,7 +325,12 @@ const baseTools = [
   getWorkflowLeadExecutionTool,
   getPublicProfileTool,
   listWorkspacesTool,
-  setActiveWorkspaceTool
+  setActiveWorkspaceTool,
+  adsStatusTool,
+  adsSyncAudienceTool,
+  adsCreateCampaignTool,
+  adsAddAdTool,
+  adsUpdateCampaignTool
 ];
 
 // Export all tool definitions
@@ -317,7 +361,12 @@ export const toolHandlers = {
   get_workflow_lead_execution: handleGetWorkflowLeadExecution,
   get_public_profile: handleGetPublicProfile,
   list_workspaces: handleListWorkspaces,
-  set_active_workspace: handleSetActiveWorkspace
+  set_active_workspace: handleSetActiveWorkspace,
+  ads_status: handleAdsStatus,
+  ads_sync_audience: handleAdsSyncAudience,
+  ads_create_campaign: handleAdsCreateCampaign,
+  ads_add_ad: handleAdsAddAd,
+  ads_update_campaign: handleAdsUpdateCampaign
 };
 
 // Export all schemas
@@ -345,5 +394,10 @@ export const toolSchemas = {
   get_workflow_lead_execution: GetWorkflowLeadExecutionSchema,
   get_public_profile: GetPublicProfileSchema,
   list_workspaces: ListWorkspacesSchema,
-  set_active_workspace: SetActiveWorkspaceSchema
+  set_active_workspace: SetActiveWorkspaceSchema,
+  ads_status: AdsStatusSchema,
+  ads_sync_audience: AdsSyncAudienceSchema,
+  ads_create_campaign: AdsCreateCampaignSchema,
+  ads_add_ad: AdsAddAdSchema,
+  ads_update_campaign: AdsUpdateCampaignSchema
 };

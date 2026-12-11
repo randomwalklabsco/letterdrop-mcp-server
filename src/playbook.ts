@@ -69,6 +69,16 @@ const TEAM_ACTIVITY_AND_WORKFLOWS_SECTION = `## Activity toward your own team, a
 - An uncached lookup uses workspace credits and the same person is cached for a day, so do not call it again for someone you already looked up in this conversation. Pass \`max_content: 0\` when you only need the profile.
 - A not-found answer means the profile is private, deleted or could not be read; say so rather than guessing who the person is.`;
 
+const ADS_SECTION = `## Ads: two draft campaigns on the Letterdrop audience
+
+1. \`ads_status\` first. If \`campaigns_allowed\` is false, or \`image_ads_allowed\` is false and the user wants an image ad, give them \`next_step\` (reconnect ads in Letterdrop) and stop.
+2. \`ads_sync_audience\` puts the Letterdrop audience (\`sell_now\` by default, or \`marketing\`) and the exclusion list (customers, open deals, competitors) into the ad account. The ad platform takes up to 48 hours to match a new list; until \`ready\` is true, say so and come back later rather than retrying.
+3. \`ads_create_campaign\` once per campaign: \`display\` (single image, website visits) and \`message\` (message ad with a lead form). Confirm the daily budget (at least 10) with the user. \`audience_too_small\` means the facets cut the audience under the platform's 300 minimum: drop or widen a facet.
+4. \`ads_add_ad\` with the copy the user approved. A message ad needs a sender the platform approved for the ad account; on \`sender_not_approved\`, pass on the steps it returns.
+5. Everything is a draft. Only \`ads_update_campaign\` with \`status: "ACTIVE"\` and \`confirm: true\` starts spending, and only after the user said so in this conversation.
+
+The server always keeps audience expansion and the Audience Network off, excludes the exclusion list, and only touches the Letterdrop Signals campaign group; do not promise otherwise.`;
+
 const WORKSPACES_SECTION = `## Workspaces
 
 - \`list_workspaces\` names the workspaces this connection can see and flags the active one. Every other tool reads the active workspace, so check it before reporting numbers to a user who has more than one.
@@ -87,7 +97,7 @@ export const LETTERDROP_ORCHESTRATION_PLAYBOOK = [
 
 Use this playbook when answering questions about which accounts are in a competitor's sales cycle, who at those accounts to reach, what changed, what Letterdrop is worth, and what the CRM says about them.
 
-This connector cannot contact anyone on the workspace's behalf and it cannot create or run outreach sequences. When a user asks for those, say so plainly and hand back the recommendation instead of attempting it. It can read how a workflow treated a person but cannot change a workflow. Its writes stay inside Letterdrop: an account's claim or dismissal, the target account list, the Knowledge Base, and which of the user's workspaces it reads.`,
+This connector cannot contact anyone on the workspace's behalf and it cannot create or run outreach sequences. When a user asks for those, say so plainly and hand back the recommendation instead of attempting it. It can read how a workflow treated a person but cannot change a workflow. Its writes stay inside Letterdrop (an account's claim or dismissal, the target account list, the Knowledge Base, and which of the user's workspaces it reads), except the ads tools, which create draft campaigns in the workspace's own ad account.`,
   WHAT_TO_DO_SECTION,
   `## Core rules
 
@@ -100,5 +110,6 @@ This connector cannot contact anyone on the workspace's behalf and it cannot cre
   TARGET_ACCOUNTS_SECTION,
   BUYER_FILTERS_SECTION,
   TEAM_ACTIVITY_AND_WORKFLOWS_SECTION,
+  ADS_SECTION,
   WORKSPACES_SECTION
 ].join("\n\n");

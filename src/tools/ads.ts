@@ -1,0 +1,410 @@
+/**
+ * GET-11006 — Ads: set up draft campaigns on one Letterdrop audience
+ * in the customer's own ad account on the professional network's ad platform, over /api/v2/ads/*.
+ *
+ * The server enforces the rules whatever is sent: everything is created as a
+ * DRAFT, audience expansion and the Audience Network are off, every campaign
+ * excludes customers, open deals and competitors, only the "Letterdrop
+ * Signals" campaign group is touched, a targeting under 300 members or a
+ * daily budget under 10 is refused, and turning a campaign on needs confirm.
+ */
+
+import { z } from "zod";
+import type { LetterboxClient } from "../client/letterbox-client.js";
+
+const adAccountUrn = z
+  .string()
+  .optional()
+  .describe(
+    "urn:li:sponsoredAccount:<id>. Default: the workspace's default ad account."
+  );
+const audience = z
+  .enum(["sell_now", "marketing"])
+  .optional()
+  .describe("sell_now (default) or marketing");
+
+const AD_ACCOUNT_PROPERTY = {
+  type: "string",
+  description:
+    "The ad account, urn:li:sponsoredAccount:<id>, from ads_status. Default: the workspace's default ad account."
+};
+const AUDIENCE_PROPERTY = {
+  type: "string",
+  enum: ["sell_now", "marketing"],
+  description:
+    "Which Letterdrop list to target: sell_now (default; High, Medium and Low priority accounts, no customers or open deals) or marketing (adds Nurture)."
+};
+
+const json = (value: unknown) => JSON.stringify(value, null, 2);
+const withoutUndefined = (value: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(value).filter(([, entry]) => entry !== undefined)
+  );
+
+// ── ads_status ─────────────────────────────────────────────────────
+
+export const AdsStatusSchema = z.object({
+  ad_account_urn: adAccountUrn
+});
+
+export async function handleAdsStatus(
+  client: LetterboxClient,
+  args: z.infer<typeof AdsStatusSchema>
+): Promise<string> {
+  return json(await client.getAdsStatus(args.ad_account_urn));
+}
+
+export const adsStatusTool = {
+  name: "ads_status",
+  description:
+    "Where the workspace's ads setup stands. Call it first. Returns the connection (`campaigns_allowed`: it can create campaigns; `image_ads_allowed`: it can post image ads as the company page; when false, follow `next_step`), the ad accounts with the connected member's role, the Letterdrop audiences and the exclusion list in the ad account (`ad_segment_urn` empty means not uploaded yet; the ad platform takes up to 48 hours to match), the campaigns in the Letterdrop Signals campaign group, and `possible_senders` for message ads (the platform has no list of approved senders; these are the ad account's users).",
+  inputSchema: {
+    type: "object",
+    properties: { ad_account_urn: AD_ACCOUNT_PROPERTY },
+    required: []
+  }
+};
+
+// ── ads_sync_audience ──────────────────────────────────────────────
+
+export const AdsSyncAudienceSchema = z.object({
+  ad_account_urn: adAccountUrn,
+  audience,
+  refresh: z.boolean().optional()
+});
+
+export async function handleAdsSyncAudience(
+  client: LetterboxClient,
+  args: z.infer<typeof AdsSyncAudienceSchema>
+): Promise<string> {
+  return json(
+    await client.writeAdsApiV2(
+      "post",
+      "/ads/audience",
+      withoutUndefined({ ...args })
+    )
+  );
+}
+
+export const adsSyncAudienceTool = {
+  name: "ads_sync_audience",
+  description:
+    "Put the Letterdrop audience and the exclusion list (customers, open deals, tracked competitors) into the ad account as company lists. Safe to rerun: what already exists is left alone (`actions` says what was done); refresh: true re-uploads both now instead of waiting for the weekly refresh. the ad platform takes up to 48 hours to match a new list; campaigns can be created once `ready` is true. Confirm with the user before the first run.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      ad_account_urn: AD_ACCOUNT_PROPERTY,
+      audience: AUDIENCE_PROPERTY,
+      refresh: {
+        type: "boolean",
+        description: "Re-upload both lists now. Default false."
+      }
+    },
+    required: []
+  }
+};
+
+// ── ads_create_campaign ────────────────────────────────────────────
+
+export const AdsCreateCampaignSchema = z.object({
+  ad_account_urn: adAccountUrn,
+  type: z.enum(["display", "message"]),
+  name: z.string().optional(),
+  audience,
+  daily_budget: z.number(),
+  seniorities: z.array(z.string()).optional(),
+  job_functions: z.array(z.string()).optional(),
+  locations: z.array(z.string()).optional()
+});
+
+export async function handleAdsCreateCampaign(
+  client: LetterboxClient,
+  args: z.infer<typeof AdsCreateCampaignSchema>
+): Promise<string> {
+  return json(
+    await client.writeAdsApiV2(
+      "post",
+      "/ads/campaigns",
+      withoutUndefined({ ...args })
+    )
+  );
+}
+
+export const adsCreateCampaignTool = {
+  name: "ads_create_campaign",
+  description:
+    "Create a DRAFT campaign (an ad set) in the Letterdrop Signals campaign group: display (single-image ad, website visits, automated CPC bidding) or message (message ad with a lead form). It targets the Letterdrop audience, narrowed by the facets you pass, and always excludes the exclusion list; audience expansion and the Audience Network are off. Refused when the platform counts under 300 members (`audience_too_small`: widen the facets) or the daily budget is under 10. Nothing spends until ads_update_campaign turns it on. Confirm the budget with the user first.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      ad_account_urn: AD_ACCOUNT_PROPERTY,
+      type: {
+        type: "string",
+        enum: ["display", "message"],
+        description: "display or message"
+      },
+      name: {
+        type: "string",
+        description: "Campaign name, 100 characters at most"
+      },
+      audience: AUDIENCE_PROPERTY,
+      daily_budget: {
+        type: "number",
+        description: "Daily budget in the ad account's currency, at least 10."
+      },
+      seniorities: {
+        type: "array",
+        items: { type: "string" },
+        description:
+          "Seniority URNs to narrow to, e.g. urn:li:seniority:6 (Director), urn:li:seniority:7 (VP), urn:li:seniority:8 (CXO)."
+      },
+      job_functions: {
+        type: "array",
+        items: { type: "string" },
+        description: "Job function URNs, urn:li:function:<id>."
+      },
+      locations: {
+        type: "array",
+        items: { type: "string" },
+        description:
+          "Location URNs, urn:li:geo:<id>. Default United States (urn:li:geo:103644278)."
+      }
+    },
+    required: ["type", "daily_budget"]
+  }
+};
+
+// ── ads_add_ad ─────────────────────────────────────────────────────
+
+const displayAd = z.object({
+  intro_text: z.string(),
+  headline: z.string(),
+  image_url: z.string(),
+  landing_url: z.string(),
+  call_to_action: z.string().optional()
+});
+const messageAd = z.object({
+  sender_urn: z.string(),
+  subject: z.string(),
+  body: z.string(),
+  call_to_action: z.string(),
+  form_button: z.string().optional(),
+  footer: z.string().optional(),
+  form: z.object({
+    headline: z.string(),
+    description: z.string().optional(),
+    privacy_policy_url: z.string(),
+    legal_disclaimer: z.string().optional(),
+    fields: z.array(z.string()).optional(),
+    thank_you_message: z.string().optional(),
+    thank_you_url: z.string()
+  })
+});
+
+export const AdsAddAdSchema = z
+  .object({
+    ad_account_urn: adAccountUrn,
+    campaign_id: z.string(),
+    display: displayAd.optional(),
+    message: messageAd.optional()
+  })
+  .refine((value) => Boolean(value.display) !== Boolean(value.message), {
+    message: "Send display for a display campaign or message for a message one"
+  });
+
+export async function handleAdsAddAd(
+  client: LetterboxClient,
+  args: z.infer<typeof AdsAddAdSchema>
+): Promise<string> {
+  const { campaign_id: campaignId, ...body } = args;
+  return json(
+    await client.writeAdsApiV2(
+      "post",
+      `/ads/campaigns/${encodeURIComponent(campaignId)}/ads`,
+      withoutUndefined(body)
+    )
+  );
+}
+
+export const adsAddAdTool = {
+  name: "ads_add_ad",
+  description:
+    "Add a DRAFT ad to a campaign ads_create_campaign made. display: the image is posted as the ad account's company page (needs `image_ads_allowed` and a page role: Super admin, Content admin or Sponsored Content Poster). message: creates the message, a lead form and the ad; the sender must be approved for the ad account, and `sender_not_approved` explains how to get them approved. Only campaigns in the Letterdrop Signals group. Show the user the copy before calling it.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      ad_account_urn: AD_ACCOUNT_PROPERTY,
+      campaign_id: {
+        type: "string",
+        description: "campaign_id from ads_create_campaign"
+      },
+      display: {
+        type: "object",
+        description: "For a display campaign.",
+        properties: {
+          intro_text: {
+            type: "string",
+            description: "Text above the image, 600 characters at most"
+          },
+          headline: {
+            type: "string",
+            description: "Headline under the image, 200 characters at most"
+          },
+          image_url: {
+            type: "string",
+            description:
+              "Public https link to a PNG, JPG or GIF under 5 MB; 1200x627 recommended"
+          },
+          landing_url: {
+            type: "string",
+            description: "https page the ad opens"
+          },
+          call_to_action: {
+            type: "string",
+            enum: [
+              "LEARN_MORE",
+              "DOWNLOAD",
+              "SIGN_UP",
+              "REGISTER",
+              "REQUEST_DEMO",
+              "SUBSCRIBE",
+              "APPLY",
+              "JOIN",
+              "ATTEND"
+            ],
+            description: "Button label. Default LEARN_MORE."
+          }
+        },
+        required: ["intro_text", "headline", "image_url", "landing_url"]
+      },
+      message: {
+        type: "object",
+        description: "For a message campaign.",
+        properties: {
+          sender_urn: {
+            type: "string",
+            description:
+              "urn:li:person:<id> from possible_senders in ads_status"
+          },
+          subject: {
+            type: "string",
+            description: "Subject, 60 characters at most"
+          },
+          body: {
+            type: "string",
+            description:
+              "Plain text, 1500 characters at most; blank lines separate paragraphs"
+          },
+          call_to_action: {
+            type: "string",
+            description:
+              "Button text that opens the form, 20 characters at most"
+          },
+          form_button: {
+            type: "string",
+            enum: [
+              "LEARN_MORE",
+              "DOWNLOAD",
+              "SIGN_UP",
+              "REGISTER",
+              "REQUEST_DEMO",
+              "SUBSCRIBE",
+              "APPLY",
+              "JOIN",
+              "ATTEND",
+              "UNLOCK_FULL_DOCUMENT",
+              "VIEW_QUOTE",
+              "SEE_MORE"
+            ],
+            description: "The ad's lead button label. Default LEARN_MORE."
+          },
+          footer: {
+            type: "string",
+            description: "Optional terms shown under the message"
+          },
+          form: {
+            type: "object",
+            properties: {
+              headline: {
+                type: "string",
+                description: "Form headline, 60 characters at most"
+              },
+              description: { type: "string" },
+              privacy_policy_url: { type: "string" },
+              legal_disclaimer: { type: "string" },
+              fields: {
+                type: "array",
+                items: { type: "string" },
+                description:
+                  "Prefilled fields to ask for. Default FIRST_NAME, LAST_NAME, WORK_EMAIL, COMPANY_NAME, JOB_TITLE. Also EMAIL, PHONE_NUMBER, WORK_PHONE_NUMBER, JOB_FUNCTION, SENIORITY, COMPANY_SIZE, INDUSTRY, CITY, STATE, COUNTRY, ZIP_CODE."
+              },
+              thank_you_message: { type: "string" },
+              thank_you_url: {
+                type: "string",
+                description: "https page shown after the form is sent"
+              }
+            },
+            required: ["headline", "privacy_policy_url", "thank_you_url"]
+          }
+        },
+        required: ["sender_urn", "subject", "body", "call_to_action", "form"]
+      }
+    },
+    required: ["campaign_id"]
+  }
+};
+
+// ── ads_update_campaign ────────────────────────────────────────────
+
+export const AdsUpdateCampaignSchema = z.object({
+  ad_account_urn: adAccountUrn,
+  campaign_id: z.string(),
+  daily_budget: z.number().optional(),
+  status: z.enum(["ACTIVE", "PAUSED"]).optional(),
+  confirm: z.boolean().optional()
+});
+
+export async function handleAdsUpdateCampaign(
+  client: LetterboxClient,
+  args: z.infer<typeof AdsUpdateCampaignSchema>
+): Promise<string> {
+  const { campaign_id: campaignId, ...body } = args;
+  return json(
+    await client.writeAdsApiV2(
+      "patch",
+      `/ads/campaigns/${encodeURIComponent(campaignId)}`,
+      withoutUndefined(body)
+    )
+  );
+}
+
+export const adsUpdateCampaignTool = {
+  name: "ads_update_campaign",
+  description:
+    "Change a Letterdrop campaign's daily budget (at least 10), or turn it on (ACTIVE) or off (PAUSED). ACTIVE starts spending real money: ask the user to confirm in this conversation, then send confirm: true; it also turns on the Letterdrop Signals campaign group. Only campaigns in that group.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      ad_account_urn: AD_ACCOUNT_PROPERTY,
+      campaign_id: {
+        type: "string",
+        description: "campaign_id from ads_create_campaign"
+      },
+      daily_budget: {
+        type: "number",
+        description: "New daily budget, at least 10"
+      },
+      status: {
+        type: "string",
+        enum: ["ACTIVE", "PAUSED"],
+        description: "ACTIVE needs confirm: true"
+      },
+      confirm: {
+        type: "boolean",
+        description:
+          "true only after the user confirmed turning the campaign on"
+      }
+    },
+    required: ["campaign_id"]
+  }
+};

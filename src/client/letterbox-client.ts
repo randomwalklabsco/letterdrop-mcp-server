@@ -229,7 +229,7 @@ export class LetterboxClient {
 
   /** One published v2 write with a JSON body. */
   async writeApiV2<T = Row>(
-    method: "post" | "put" | "delete",
+    method: "post" | "put" | "patch" | "delete",
     path: string,
     body: Record<string, unknown>
   ): Promise<T> {
@@ -252,6 +252,31 @@ export class LetterboxClient {
       throw new Error(`${what} response is empty`);
     }
     return envelope.data;
+  }
+
+  // ── Ads (GET-11006) ──────────────────────────────────────────────
+
+  /** GET /ads/status: the connection, audiences, campaigns and senders. */
+  async getAdsStatus(adAccountUrn?: string): Promise<Row> {
+    const envelope = await this.getApiV2<ApiV2Envelope<Row>>(
+      "/ads/status",
+      adAccountUrn ? [["ad_account_urn", adAccountUrn]] : []
+    );
+    return this.dataOf(envelope, "Ads status");
+  }
+
+  /** One of the /ads writes; returns its data. */
+  async writeAdsApiV2(
+    method: "post" | "patch",
+    path: string,
+    body: Record<string, unknown>
+  ): Promise<Row> {
+    const envelope = await this.writeApiV2<ApiV2Envelope<Row>>(
+      method,
+      path,
+      body
+    );
+    return this.dataOf(envelope, "Ads");
   }
 
   // ── Workspaces ────────────────────────────────────────────────────────────
