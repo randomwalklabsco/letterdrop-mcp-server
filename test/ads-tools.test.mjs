@@ -1,0 +1,163 @@
+// GET-11006: the ads tools call /api/v2/ads/* and pass the API's
+// answers (and refusals) through.
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { toolHandlers, toolSchemas, tools } from "../dist/tools/index.js";
+import { envelope, fakeLetterbox, queryOf } from "./fake-letterbox.mjs";
+
+const ACCOUNT = "urn:li:sponsoredAccount:560712208";
+
+test("ads_status reads /ads/status for the named ad account", async () => {
+  const { client, calls } = fakeLetterbox({
+    "GET /api/v2/ads/status": envelope({
+      connection: { campaigns_allowed: true },
+      campaigns: []
+    })
+  });
+  const text = await toolHandlers.ads_status(client, {
+    ad_account_urn: ACCOUNT
+  });
+  assert.deepEqual(JSON.parse(text), {
+    connection: { campaigns_allowed: true },
+    campaigns: []
+  });
+  assert.deepEqual(queryOf(calls[0]), { ad_account_urn: [ACCOUNT] });
+  await toolHandlers.ads_status(client, { include_senders: true });
+  assert.deepEqual(queryOf(calls[1]), { include_senders: ["true"] });
+});
+
+test("ads_sync_audience posts only what was given", async () => {
+  const { client, calls } = fakeLetterbox({
+    "POST /api/v2/ads/audience": envelope({ actions: [], ready: true })
+  });
+  await toolHandlers.ads_sync_audience(client, {
+    audience: "marketing"
+  });
+  assert.deepEqual(calls[0].body, { audience: "marketing" });
+});
+
+test("ads_create_campaign posts the campaign", async () => {
+  const { client, calls } = fakeLetterbox({
+    "POST /api/v2/ads/campaigns": envelope({
+      campaign_id: "940194636",
+      status: "DRAFT"
+    })
+  });
+  const args = toolSchemas.ads_create_campaign.parse({
+    type: "display",
+    daily_budget: 25,
+    seniorities: ["urn:li:seniority:6"]
+  });
+  const result = JSON.parse(
+    await toolHandlers.ads_create_campaign(client, args)
+  );
+  assert.equal(result.status, "DRAFT");
+  assert.deepEqual(calls[0].body, {
+    type: "display",
+    daily_budget: 25,
+    seniorities: ["urn:li:seniority:6"]
+  });
+});
+
+test("ads_add_ad puts the campaign id in the path", async () => {
+  const { client, calls } = fakeLetterbox({
+    "POST /api/v2/ads/campaigns/940194636/ads": envelope({
+      creative_urn: "urn:li:sponsoredCreative:1"
+    })
+  });
+  const display = {
+    intro_text: "Intro",
+    headline: "Headline",
+    image_url: "https://example.com/a.png",
+    landing_url: "https://example.com"
+  };
+  await toolHandlers.ads_add_ad(client, {
+    campaign_id: "940194636",
+    display
+  });
+  assert.deepEqual(calls[0].body, { display });
+  assert.equal(
+    toolSchemas.ads_add_ad.safeParse({ campaign_id: "1" }).success,
+    false
+  );
+});
+
+test("ads_add_ad passes the sender as the user named them and surfaces sender_not_approved", async () => {
+  const { client, calls } = fakeLetterbox({
+    "POST /api/v2/ads/campaigns/940334416/ads": () => ({
+      status: 409,
+      body: {
+        error: {
+          code: "sender_not_approved",
+          message: "Ask the user to request Keelyn Hart."
+        }
+      }
+    })
+  });
+  const message = {
+    sender: "https://www.linkedin.com/in/keelyn-hart-705651228/",
+    subject: "Hi",
+    body: "Body",
+    call_to_action: "Learn more",
+    form: {
+      headline: "Get it",
+      privacy_policy_url: "https://example.com/privacy",
+      thank_you_url: "https://example.com/thanks"
+    }
+  };
+  await assert.rejects(
+    toolHandlers.ads_add_ad(client, { campaign_id: "940334416", message }),
+    (error) => error.status === 409 && error.code === "sender_not_approved"
+  );
+  assert.deepEqual(calls[0].body, { message });
+  const { sender, ...withoutSender } = message;
+  assert.equal(
+    toolSchemas.ads_add_ad.safeParse({
+      campaign_id: "1",
+      message: withoutSender
+    }).success,
+    false
+  );
+});
+
+test("ads_update_campaign is a PATCH and surfaces the API's refusal", async () => {
+  const { client, calls } = fakeLetterbox({
+    "PATCH /api/v2/ads/campaigns/940194636": () => ({
+      status: 409,
+      body: {
+        error: {
+          code: "confirmation_required",
+          message: "Turning a campaign on starts spending."
+        }
+      }
+    })
+  });
+  await assert.rejects(
+    toolHandlers.ads_update_campaign(client, {
+      campaign_id: "940194636",
+      status: "ACTIVE"
+    }),
+    (error) =>
+      error.status === 409 &&
+      error.code === "confirmation_required" &&
+      /starts spending/.test(error.message)
+  );
+  assert.equal(calls[0].method, "PATCH");
+  assert.deepEqual(calls[0].body, { status: "ACTIVE" });
+});
+
+test("the ads tools are annotated as acting in the ad account", () => {
+  const byName = Object.fromEntries(tools.map((tool) => [tool.name, tool]));
+  assert.equal(byName.ads_status.annotations.readOnlyHint, true);
+  assert.equal(byName.ads_update_campaign.annotations.destructiveHint, true);
+  for (const name of [
+    "ads_status",
+    "ads_sync_audience",
+    "ads_create_campaign",
+    "ads_add_ad",
+    "ads_update_campaign"
+  ]) {
+    assert.equal(byName[name].annotations.openWorldHint, true, name);
+  }
+});

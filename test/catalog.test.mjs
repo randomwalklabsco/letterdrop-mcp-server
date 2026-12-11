@@ -39,7 +39,12 @@ const EXPECTED_TOOL_NAMES = [
   "get_workflow_lead_execution",
   "get_public_profile",
   "list_workspaces",
-  "set_active_workspace"
+  "set_active_workspace",
+  "ads_status",
+  "ads_sync_audience",
+  "ads_create_campaign",
+  "ads_add_ad",
+  "ads_update_campaign"
 ];
 
 const WRITE_TOOL_NAMES = [
@@ -48,14 +53,19 @@ const WRITE_TOOL_NAMES = [
   "remove_target_accounts",
   "update_knowledge_base_buyer_filters",
   "update_knowledge_base_company_context",
-  "set_active_workspace"
+  "set_active_workspace",
+  "ads_sync_audience",
+  "ads_create_campaign",
+  "ads_add_ad",
+  "ads_update_campaign"
 ];
 
 const DESTRUCTIVE_TOOL_NAMES = [
   "update_account",
   "remove_target_accounts",
   "update_knowledge_base_buyer_filters",
-  "update_knowledge_base_company_context"
+  "update_knowledge_base_company_context",
+  "ads_update_campaign"
 ];
 
 const namesOf = (toolList) => toolList.map((tool) => tool.name);
@@ -109,11 +119,11 @@ test("every tool carries a title and all four hints as booleans", () => {
   }
 });
 
-test("only get_public_profile reaches outside the caller's workspace", () => {
+test("only get_public_profile and the ads tools reach outside the caller's workspace", () => {
   for (const tool of tools) {
     assert.equal(
       tool.annotations.openWorldHint,
-      tool.name === "get_public_profile",
+      tool.name === "get_public_profile" || tool.name.startsWith("ads_"),
       tool.name
     );
   }
@@ -121,7 +131,12 @@ test("only get_public_profile reaches outside the caller's workspace", () => {
 
 // update_account is the exception: a repeated claim resets the claim date and
 // logs it again.
-const NON_IDEMPOTENT_TOOL_NAMES = ["update_account"];
+const NON_IDEMPOTENT_TOOL_NAMES = [
+  "update_account",
+  // Each call creates another campaign or ad.
+  "ads_create_campaign",
+  "ads_add_ad"
+];
 
 test("every read is idempotent, and so is every write that repeats to no effect", () => {
   for (const tool of tools) {
