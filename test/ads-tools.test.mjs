@@ -23,6 +23,8 @@ test("ads_status reads /ads/status for the named ad account", async () => {
     campaigns: []
   });
   assert.deepEqual(queryOf(calls[0]), { ad_account_urn: [ACCOUNT] });
+  await toolHandlers.ads_status(client, { include_senders: true });
+  assert.deepEqual(queryOf(calls[1]), { include_senders: ["true"] });
 });
 
 test("ads_sync_audience posts only what was given", async () => {

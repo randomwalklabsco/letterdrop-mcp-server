@@ -44,23 +44,35 @@ const withoutUndefined = (value: Record<string, unknown>) =>
 // ── ads_status ─────────────────────────────────────────────────────
 
 export const AdsStatusSchema = z.object({
-  ad_account_urn: adAccountUrn
+  ad_account_urn: adAccountUrn,
+  include_senders: z.boolean().optional()
 });
 
 export async function handleAdsStatus(
   client: LetterboxClient,
   args: z.infer<typeof AdsStatusSchema>
 ): Promise<string> {
-  return json(await client.getAdsStatus(args.ad_account_urn));
+  return json(
+    await client.getAdsStatus(args.ad_account_urn, {
+      includeSenders: args.include_senders === true
+    })
+  );
 }
 
 export const adsStatusTool = {
   name: "ads_status",
   description:
-    "Where the workspace's ads setup stands. Call it first. Returns the connection (`campaigns_allowed`: it can create campaigns; `image_ads_allowed`: it can post image ads as the company page; when false, follow `next_step`), the ad accounts with the connected member's role, the Letterdrop audiences and the exclusion list in the ad account (`ad_segment_urn` empty means not uploaded yet; the ad platform takes up to 48 hours to match), the campaigns in the Letterdrop Signals campaign group, and `message_senders`: `known_senders` (senders of the ad account's existing message ads, so approved) and `account_members` (people who manage the ad account; not necessarily approved senders). The ad platform has no list of approved senders.",
+    "Where the workspace's ads setup stands. Call it first. Returns the connection (`campaigns_allowed`: it can create campaigns; `image_ads_allowed`: it can post image ads as the company page; when false, follow `next_step`), the ad accounts with the connected member's role, the Letterdrop audiences and the exclusion list in the ad account (`ad_segment_urn` empty means not uploaded yet; the ad platform takes up to 48 hours to match), the campaigns in the Letterdrop Signals campaign group, and, with `include_senders: true`, `message_senders`: `known_senders` (senders of the ad account's existing message ads, so approved) and `account_members` (people who manage the ad account; not necessarily approved senders). The ad platform has no list of approved senders.",
   inputSchema: {
     type: "object",
-    properties: { ad_account_urn: AD_ACCOUNT_PROPERTY },
+    properties: {
+      ad_account_urn: AD_ACCOUNT_PROPERTY,
+      include_senders: {
+        type: "boolean",
+        description:
+          "true also lists who can send message ads. Slower; ads_add_ad looks the sender up itself, so use it only when the user wants to see the choices."
+      }
+    },
     required: []
   }
 };
