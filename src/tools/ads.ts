@@ -57,7 +57,7 @@ export async function handleAdsStatus(
 export const adsStatusTool = {
   name: "ads_status",
   description:
-    "Where the workspace's ads setup stands. Call it first. Returns the connection (`campaigns_allowed`: it can create campaigns; `image_ads_allowed`: it can post image ads as the company page; when false, follow `next_step`), the ad accounts with the connected member's role, the Letterdrop audiences and the exclusion list in the ad account (`ad_segment_urn` empty means not uploaded yet; the ad platform takes up to 48 hours to match), the campaigns in the Letterdrop Signals campaign group, and `possible_senders` for message ads (the platform has no list of approved senders; these are the ad account's users).",
+    "Where the workspace's ads setup stands. Call it first. Returns the connection (`campaigns_allowed`: it can create campaigns; `image_ads_allowed`: it can post image ads as the company page; when false, follow `next_step`), the ad accounts with the connected member's role, the Letterdrop audiences and the exclusion list in the ad account (`ad_segment_urn` empty means not uploaded yet; the ad platform takes up to 48 hours to match), the campaigns in the Letterdrop Signals campaign group, and `message_senders`: `known_senders` (senders of the ad account's existing message ads, so approved) and `account_members` (people who manage the ad account; not necessarily approved senders). The ad platform has no list of approved senders.",
   inputSchema: {
     type: "object",
     properties: { ad_account_urn: AD_ACCOUNT_PROPERTY },
@@ -184,7 +184,7 @@ const displayAd = z.object({
   call_to_action: z.string().optional()
 });
 const messageAd = z.object({
-  sender_urn: z.string(),
+  sender: z.string(),
   subject: z.string(),
   body: z.string(),
   call_to_action: z.string(),
@@ -229,7 +229,7 @@ export async function handleAdsAddAd(
 export const adsAddAdTool = {
   name: "ads_add_ad",
   description:
-    "Add a DRAFT ad to a campaign ads_create_campaign made. display: the image is posted as the ad account's company page (needs `image_ads_allowed` and a page role: Super admin, Content admin or Sponsored Content Poster). message: creates the message, a lead form and the ad; the sender must be approved for the ad account, and `sender_not_approved` explains how to get them approved. Only campaigns in the Letterdrop Signals group. Show the user the copy before calling it.",
+    "Add a DRAFT ad to a campaign ads_create_campaign made. display: the image is posted as the ad account's company page (needs `image_ads_allowed` and a page role: Super admin, Content admin or Sponsored Content Poster). message: ask the user who should send it first. Creates the message, a lead form and the ad. The sender must be approved for the ad account. `sender_not_found` lists the known senders and account members to choose from. `sender_not_approved` gives the campaign's ad-platform link, the steps to request the sender, and `ad_details` the user can fill in there; pass them on to the user. Only campaigns in the Letterdrop Signals group. Show the user the copy before calling it.",
   inputSchema: {
     type: "object",
     properties: {
@@ -281,10 +281,10 @@ export const adsAddAdTool = {
         type: "object",
         description: "For a message campaign.",
         properties: {
-          sender_urn: {
+          sender: {
             type: "string",
             description:
-              "urn:li:person:<id> from possible_senders in ads_status"
+              "Who the message comes from, as the user named them: their name, profile link, or urn:li:person:<id>. Ask the user. Looked up in the senders of the ad account's message ads first, then its members."
           },
           subject: {
             type: "string",
@@ -347,7 +347,7 @@ export const adsAddAdTool = {
             required: ["headline", "privacy_policy_url", "thank_you_url"]
           }
         },
-        required: ["sender_urn", "subject", "body", "call_to_action", "form"]
+        required: ["sender", "subject", "body", "call_to_action", "form"]
       }
     },
     required: ["campaign_id"]

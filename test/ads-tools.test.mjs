@@ -81,6 +81,44 @@ test("ads_add_ad puts the campaign id in the path", async () => {
   );
 });
 
+test("ads_add_ad passes the sender as the user named them and surfaces sender_not_approved", async () => {
+  const { client, calls } = fakeLetterbox({
+    "POST /api/v2/ads/campaigns/940334416/ads": () => ({
+      status: 409,
+      body: {
+        error: {
+          code: "sender_not_approved",
+          message: "Ask the user to request Keelyn Hart."
+        }
+      }
+    })
+  });
+  const message = {
+    sender: "https://www.linkedin.com/in/keelyn-hart-705651228/",
+    subject: "Hi",
+    body: "Body",
+    call_to_action: "Learn more",
+    form: {
+      headline: "Get it",
+      privacy_policy_url: "https://example.com/privacy",
+      thank_you_url: "https://example.com/thanks"
+    }
+  };
+  await assert.rejects(
+    toolHandlers.ads_add_ad(client, { campaign_id: "940334416", message }),
+    (error) => error.status === 409 && error.code === "sender_not_approved"
+  );
+  assert.deepEqual(calls[0].body, { message });
+  const { sender, ...withoutSender } = message;
+  assert.equal(
+    toolSchemas.ads_add_ad.safeParse({
+      campaign_id: "1",
+      message: withoutSender
+    }).success,
+    false
+  );
+});
+
 test("ads_update_campaign is a PATCH and surfaces the API's refusal", async () => {
   const { client, calls } = fakeLetterbox({
     "PATCH /api/v2/ads/campaigns/940194636": () => ({
