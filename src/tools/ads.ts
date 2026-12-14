@@ -1,5 +1,5 @@
 /**
- * GET-11006 — Ads: set up draft campaigns on one Letterdrop audience
+ * Ads: set up draft campaigns on one Letterdrop audience
  * in the customer's own ad account on the professional network's ad platform, over /api/v2/ads/*.
  *
  * The server enforces the rules whatever is sent: everything is created as a

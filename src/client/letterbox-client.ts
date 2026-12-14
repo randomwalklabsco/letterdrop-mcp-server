@@ -254,7 +254,7 @@ export class LetterboxClient {
     return envelope.data;
   }
 
-  // ── Ads (GET-11006) ──────────────────────────────────────────────
+  // ── Ads ─────────────────────────────────────────────────────────
 
   /** GET /ads/status: the connection, audiences, campaigns and senders. */
   async getAdsStatus(

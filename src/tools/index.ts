@@ -237,14 +237,14 @@ const idempotentWriteToolNames = new Set<string>([
   "set_active_workspace",
   "add_target_accounts",
   "remove_target_accounts",
-  // GET-11006: a rerun leaves what exists alone; a repeated update sets the
-  // same budget or status.
+  // A rerun leaves what exists alone; a repeated update sets the same budget
+  // or status.
   "ads_sync_audience",
   "ads_update_campaign"
 ]);
 
 // Tools whose results come from outside the caller's workspace (GET-11021),
-// or that act outside it (GET-11006: the customer's ad account).
+// or that act outside it (the customer's ad account).
 export const openWorldToolNames = new Set<string>([
   "get_public_profile",
   "ads_status",

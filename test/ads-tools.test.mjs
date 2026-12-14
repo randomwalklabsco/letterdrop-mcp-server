@@ -1,12 +1,12 @@
-// GET-11006: the ads tools call /api/v2/ads/* and pass the API's
-// answers (and refusals) through.
+// The ads tools call /api/v2/ads/* and pass the API's answers (and
+// refusals) through.
 import assert from "node:assert/strict";
 import test from "node:test";
 
 import { toolHandlers, toolSchemas, tools } from "../dist/tools/index.js";
 import { envelope, fakeLetterbox, queryOf } from "./fake-letterbox.mjs";
 
-const ACCOUNT = "urn:li:sponsoredAccount:560712208";
+const ACCOUNT = "urn:li:sponsoredAccount:1";
 
 test("ads_status reads /ads/status for the named ad account", async () => {
   const { client, calls } = fakeLetterbox({
@@ -40,7 +40,7 @@ test("ads_sync_audience posts only what was given", async () => {
 test("ads_create_campaign posts the campaign", async () => {
   const { client, calls } = fakeLetterbox({
     "POST /api/v2/ads/campaigns": envelope({
-      campaign_id: "940194636",
+      campaign_id: "1001",
       status: "DRAFT"
     })
   });
@@ -62,7 +62,7 @@ test("ads_create_campaign posts the campaign", async () => {
 
 test("ads_add_ad puts the campaign id in the path", async () => {
   const { client, calls } = fakeLetterbox({
-    "POST /api/v2/ads/campaigns/940194636/ads": envelope({
+    "POST /api/v2/ads/campaigns/1001/ads": envelope({
       creative_urn: "urn:li:sponsoredCreative:1"
     })
   });
@@ -73,7 +73,7 @@ test("ads_add_ad puts the campaign id in the path", async () => {
     landing_url: "https://example.com"
   };
   await toolHandlers.ads_add_ad(client, {
-    campaign_id: "940194636",
+    campaign_id: "1001",
     display
   });
   assert.deepEqual(calls[0].body, { display });
@@ -85,18 +85,18 @@ test("ads_add_ad puts the campaign id in the path", async () => {
 
 test("ads_add_ad passes the sender as the user named them and surfaces sender_not_approved", async () => {
   const { client, calls } = fakeLetterbox({
-    "POST /api/v2/ads/campaigns/940334416/ads": () => ({
+    "POST /api/v2/ads/campaigns/1002/ads": () => ({
       status: 409,
       body: {
         error: {
           code: "sender_not_approved",
-          message: "Ask the user to request Keelyn Hart."
+          message: "Ask the user to request Jane Doe."
         }
       }
     })
   });
   const message = {
-    sender: "https://www.linkedin.com/in/keelyn-hart-705651228/",
+    sender: "https://example.com/in/jane-doe",
     subject: "Hi",
     body: "Body",
     call_to_action: "Learn more",
@@ -107,7 +107,7 @@ test("ads_add_ad passes the sender as the user named them and surfaces sender_no
     }
   };
   await assert.rejects(
-    toolHandlers.ads_add_ad(client, { campaign_id: "940334416", message }),
+    toolHandlers.ads_add_ad(client, { campaign_id: "1002", message }),
     (error) => error.status === 409 && error.code === "sender_not_approved"
   );
   assert.deepEqual(calls[0].body, { message });
@@ -123,7 +123,7 @@ test("ads_add_ad passes the sender as the user named them and surfaces sender_no
 
 test("ads_update_campaign is a PATCH and surfaces the API's refusal", async () => {
   const { client, calls } = fakeLetterbox({
-    "PATCH /api/v2/ads/campaigns/940194636": () => ({
+    "PATCH /api/v2/ads/campaigns/1001": () => ({
       status: 409,
       body: {
         error: {
@@ -135,7 +135,7 @@ test("ads_update_campaign is a PATCH and surfaces the API's refusal", async () =
   });
   await assert.rejects(
     toolHandlers.ads_update_campaign(client, {
-      campaign_id: "940194636",
+      campaign_id: "1001",
       status: "ACTIVE"
     }),
     (error) =>
