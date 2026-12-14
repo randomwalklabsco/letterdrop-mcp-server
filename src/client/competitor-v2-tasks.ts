@@ -872,9 +872,133 @@ export function toBriefSummary(account: Row, nowMs = Date.now()): Row {
   };
 }
 
+const dayOf = (value: unknown) => String(value || "").slice(0, 10);
+const countText = (n: number, word: string) =>
+  `${n} ${word}${n === 1 ? "" : "s"}`;
+// A visited page without its query string: tracking parameters say nothing a
+// reader needs and can name the ad platform.
+const pageWithoutQuery = (url: unknown) => String(url || "").split(/[?#]/)[0];
+
+/**
+ * GET-11033 — the account's ads history as timeline items:
+ *   - added_to_ads_list: when the account joined the ads list;
+ *   - ads_shown: each run of impression-only days (no gap over one day);
+ *   - ad_engagement: each day with a click or an engagement;
+ *   - ad_visit: a website visit or form whose link came from an ad
+ *     ("from an ad") or from the ad platform's site otherwise.
+ * Days before the account joined the list say so in the summary.
+ */
+export function toBriefAdEvents(adsTimeline?: Row | null): Row[] {
+  if (!adsTimeline) return [];
+  const events: Row[] = [];
+  const item = (date: string, type: string, summary: string, actor = "") => ({
+    date,
+    type,
+    actor,
+    summary,
+    attribution: ""
+  });
+  if (adsTimeline.added_to_list_date) {
+    events.push(
+      item(
+        dayOf(adsTimeline.added_to_list_date),
+        "added_to_ads_list",
+        "Added to your ads list"
+      )
+    );
+  }
+  type Run = {
+    start: string;
+    end: string;
+    days: number;
+    impressions: number;
+    beforeList: boolean;
+  };
+  let run: Run | null = null;
+  const closeRun = () => {
+    if (!run) return;
+    const range =
+      run.start === run.end ? run.start : `${run.start} to ${run.end}`;
+    events.push(
+      item(
+        run.start,
+        "ads_shown",
+        `Shown ads on ${countText(run.days, "day")} (${range}, ${countText(run.impressions, "impression")})${run.beforeList ? ", before added to list" : ""}`
+      )
+    );
+    run = null;
+  };
+  const days = [...((adsTimeline.ad_days as Row[]) || [])].sort((a, b) =>
+    dayOf(a.date).localeCompare(dayOf(b.date))
+  );
+  for (const day of days) {
+    const date = dayOf(day.date);
+    if (!date) continue;
+    const beforeList = day.before_list === true;
+    const clicks = Number(day.clicks) || 0;
+    const siteClicks = Number(day.landing_page_clicks) || 0;
+    const engagements = Number(day.engagements) || 0;
+    const impressions = Number(day.impressions) || 0;
+    if (clicks || siteClicks || engagements) {
+      closeRun();
+      events.push(
+        item(
+          date,
+          "ad_engagement",
+          [
+            clicks ? countText(clicks, "ad click") : "",
+            siteClicks ? countText(siteClicks, "website click") : "",
+            engagements ? countText(engagements, "engagement") : "",
+            impressions ? countText(impressions, "impression") : ""
+          ]
+            .filter(Boolean)
+            .join(", ") + (beforeList ? ", before added to list" : "")
+        )
+      );
+      continue;
+    }
+    if (!impressions) continue;
+    const current = run as Run | null;
+    if (
+      current &&
+      current.beforeList === beforeList &&
+      Date.parse(date) - Date.parse(current.end) <= 2 * DAY_MS
+    ) {
+      current.end = date;
+      current.days += 1;
+      current.impressions += impressions;
+      continue;
+    }
+    closeRun();
+    run = { start: date, end: date, days: 1, impressions, beforeList };
+  }
+  closeRun();
+  for (const visit of (adsTimeline.visits as Row[]) || []) {
+    if (!visit.activity_at) continue;
+    const what =
+      visit.activity_type === "form_submission"
+        ? "Filled a form on"
+        : "Visited";
+    const from =
+      visit.ad_click_source === "ad"
+        ? "from an ad"
+        : "from the ad platform's site, not an ad";
+    events.push(
+      item(
+        dayOf(visit.activity_at),
+        "ad_visit",
+        `${what} ${pageWithoutQuery(visit.page_url) || "your website"} ${from}`,
+        visit.contact_name || ""
+      )
+    );
+  }
+  return events;
+}
+
 /**
  * One dated list, oldest first: signals, our outreach, replies, meetings,
- * opportunities. Historic (undated) signals are returned separately.
+ * opportunities and ads (GET-11033). Historic (undated) signals are returned
+ * separately.
  */
 export function toBriefTimeline({
   account,
@@ -908,8 +1032,11 @@ export function toBriefTimeline({
       });
     }
   }
+  const adsTimeline = outreach?.ads_timeline || null;
   for (const activity of outreach?.activities || []) {
     if (!activity.activity_at) continue;
+    // GET-11033 — ad-click visits come from ads_timeline.visits instead.
+    if (adsTimeline && activity.ad_click_source) continue;
     const inbound =
       /in/i.test(String(activity.direction || "")) &&
       !/out/i.test(String(activity.direction || ""));
@@ -966,6 +1093,7 @@ export function toBriefTimeline({
       });
     }
   }
+  timeline.push(...toBriefAdEvents(adsTimeline));
   timeline.sort((a, b) => a.date.localeCompare(b.date));
   return { timeline, pre_existing_relationships: preExisting };
 }
