@@ -888,16 +888,35 @@ const pageWithoutQuery = (url: unknown) => String(url || "").split(/[?#]/)[0];
  *     ("from an ad") or from the ad platform's site otherwise.
  * Days before the account joined the list say so in the summary.
  */
+// GET-11033 — how timeline items sort within one day, kept off the items
+// themselves. Ad days have no time, so they go first (an ad shown that day
+// came no later than what followed); signals next; then timestamped rows by
+// time; day-only CRM rows (a booked-meeting date, deals) last.
+const DAY_SORT = new WeakMap<Row, string>();
+const AD_DAY_RANK = "0";
+const SIGNAL_RANK = "1";
+const TIMED_RANK = "2";
+const DAY_ONLY_RANK = "3";
+// A timestamp as a sortable ISO string; "" when it isn't one.
+const isoOf = (value: unknown): string => {
+  const t = Date.parse(String(value || ""));
+  return Number.isFinite(t) ? new Date(t).toISOString() : "";
+};
+const sortKeyed = (item: Row, rank: string, at = ""): Row => {
+  DAY_SORT.set(item, `${rank}|${at}`);
+  return item;
+};
+export const compareBriefTimelineItems = (a: Row, b: Row): number =>
+  String(a.date).localeCompare(String(b.date)) ||
+  (DAY_SORT.get(a) || `${DAY_ONLY_RANK}|`).localeCompare(
+    DAY_SORT.get(b) || `${DAY_ONLY_RANK}|`
+  );
+
 export function toBriefAdEvents(adsTimeline?: Row | null): Row[] {
   if (!adsTimeline) return [];
   const events: Row[] = [];
-  const item = (date: string, type: string, summary: string, actor = "") => ({
-    date,
-    type,
-    actor,
-    summary,
-    attribution: ""
-  });
+  const item = (date: string, type: string, summary: string, actor = "") =>
+    sortKeyed({ date, type, actor, summary, attribution: "" }, AD_DAY_RANK);
   if (adsTimeline.added_to_list_date) {
     events.push(
       item(
@@ -975,20 +994,27 @@ export function toBriefAdEvents(adsTimeline?: Row | null): Row[] {
   closeRun();
   for (const visit of (adsTimeline.visits as Row[]) || []) {
     if (!visit.activity_at) continue;
-    const what =
-      visit.activity_type === "form_submission"
-        ? "Filled a form on"
-        : "Visited";
-    const from =
-      visit.ad_click_source === "ad"
-        ? "from an ad"
-        : "from the ad platform's site, not an ad";
+    const fromAd = visit.ad_click_source === "ad";
+    // Only a real URL names a page; an ad click row can carry CRM text.
+    const page = /^https?:\/\//i.test(String(visit.page_url || ""))
+      ? pageWithoutQuery(visit.page_url)
+      : "";
+    const summary =
+      visit.activity_type === "ad_click"
+        ? `Clicked an ad${page ? ` to ${page}` : ""}`
+        : `${visit.activity_type === "form_submission" ? "Filled a form on" : "Visited"} ${page || "your website"} ${fromAd ? "from an ad" : "from the ad platform's site, not an ad"}`;
     events.push(
-      item(
-        dayOf(visit.activity_at),
-        "ad_visit",
-        `${what} ${pageWithoutQuery(visit.page_url) || "your website"} ${from}`,
-        visit.contact_name || ""
+      sortKeyed(
+        {
+          date: dayOf(visit.activity_at),
+          // An organic link from the ad platform's site is not an ad visit.
+          type: fromAd ? "ad_visit" : "social_visit",
+          actor: visit.contact_name || "",
+          summary,
+          attribution: ""
+        },
+        TIMED_RANK,
+        isoOf(visit.activity_at)
       )
     );
   }
@@ -1021,15 +1047,20 @@ export function toBriefTimeline({
         });
         continue;
       }
-      timeline.push({
-        date: String(signal.signal_date).slice(0, 10),
-        type: "signal",
-        actor: contact.contact_name || "",
-        summary:
-          signal.signal_summary ||
-          `${signal.signal_type || "Signal"}${signal.vendor_name ? ` toward ${signal.vendor_name}` : ""}`,
-        attribution: ""
-      });
+      timeline.push(
+        sortKeyed(
+          {
+            date: String(signal.signal_date).slice(0, 10),
+            type: "signal",
+            actor: contact.contact_name || "",
+            summary:
+              signal.signal_summary ||
+              `${signal.signal_type || "Signal"}${signal.vendor_name ? ` toward ${signal.vendor_name}` : ""}`,
+            attribution: ""
+          },
+          SIGNAL_RANK
+        )
+      );
     }
   }
   const adsTimeline = outreach?.ads_timeline || null;
@@ -1040,7 +1071,7 @@ export function toBriefTimeline({
     const inbound =
       /in/i.test(String(activity.direction || "")) &&
       !/out/i.test(String(activity.direction || ""));
-    timeline.push({
+    const activityItem: Row = {
       date: String(activity.activity_at).slice(0, 10),
       type:
         activity.activity_type === "meeting"
@@ -1053,7 +1084,10 @@ export function toBriefTimeline({
         .filter(Boolean)
         .join(": "),
       attribution: normalizeAttributionValue(activity.outreach_attribution)
-    });
+    };
+    timeline.push(
+      sortKeyed(activityItem, TIMED_RANK, isoOf(activity.activity_at))
+    );
   }
   const meetingDate = outreach?.outreach_timeline?.meeting_booked_date;
   if (meetingDate && !timeline.some((item) => item.type === "meeting")) {
@@ -1094,7 +1128,9 @@ export function toBriefTimeline({
     }
   }
   timeline.push(...toBriefAdEvents(adsTimeline));
-  timeline.sort((a, b) => a.date.localeCompare(b.date));
+  // By day, then within a day: ad days, signals, timed rows by time, day-only
+  // rows. A same-day ad visit at 10:00 lists before the 14:00 meeting.
+  timeline.sort(compareBriefTimelineItems);
   return { timeline, pre_existing_relationships: preExisting };
 }
 

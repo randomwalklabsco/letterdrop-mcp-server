@@ -1454,7 +1454,8 @@ test("the brief timeline adds the account's ads history", () => {
       ["2026-11-20", "ads_shown"],
       ["2026-11-25", "ad_engagement"],
       ["2026-11-26", "ad_visit"],
-      ["2026-11-27", "ad_visit"],
+      // An organic link from the platform's site is not an ad visit.
+      ["2026-11-27", "social_visit"],
       ["2026-11-30", "meeting"]
     ]
   );
@@ -1478,6 +1479,59 @@ test("the brief timeline adds the account's ads history", () => {
   assert.ok(
     timeline.every((item) => item.attribution === "" || item.type === "meeting")
   );
+});
+
+test("a same-day ad visit lists before the meeting it led to", () => {
+  const { timeline } = toBriefTimeline({
+    account: { contacts: [] },
+    outreach: {
+      ads_timeline: {
+        added_to_list_date: "2026-11-17",
+        ad_days: [
+          {
+            date: "2026-12-05",
+            impressions: 3,
+            clicks: 1,
+            landing_page_clicks: 1,
+            engagements: 0,
+            before_list: false
+          }
+        ],
+        visits: [
+          // Newest first, as the API sends them.
+          {
+            activity_at: "2026-12-05T15:00:00.000Z",
+            activity_type: "page_visit",
+            ad_click_source: "ad",
+            page_url: "https://acme.com/pricing"
+          },
+          {
+            activity_at: "2026-12-05T09:00:00.000Z",
+            activity_type: "ad_click",
+            ad_click_source: "ad",
+            page_url: "Clicked ad in campaign"
+          }
+        ]
+      },
+      activities: [
+        {
+          activity_type: "meeting",
+          activity_at: "2026-12-05T16:00:00.000Z",
+          subject: "Demo"
+        }
+      ]
+    }
+  });
+  assert.deepEqual(
+    timeline
+      .filter((item) => item.date === "2026-12-05")
+      .map((item) => item.type),
+    ["ad_engagement", "ad_visit", "ad_visit", "meeting"]
+  );
+  const day = timeline.filter((item) => item.date === "2026-12-05");
+  // An ad click row's CRM text is not a page.
+  assert.equal(day[1].summary, "Clicked an ad");
+  assert.equal(day[2].summary, "Visited https://acme.com/pricing from an ad");
 });
 
 test("no ads timeline adds no ad events", () => {
