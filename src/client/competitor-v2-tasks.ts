@@ -872,9 +872,166 @@ export function toBriefSummary(account: Row, nowMs = Date.now()): Row {
   };
 }
 
+const dayOf = (value: unknown) => String(value || "").slice(0, 10);
+const countText = (n: number, word: string) =>
+  `${n} ${word}${n === 1 ? "" : "s"}`;
+// A visited page without its query string: tracking parameters say nothing a
+// reader needs and can name the ad platform.
+const pageWithoutQuery = (url: unknown) => String(url || "").split(/[?#]/)[0];
+
+// GET-11033 — how timeline items sort within one day, kept off the items
+// themselves. Ad days have no time, so they go first (an ad shown that day
+// came no later than what followed); signals next; then timestamped rows by
+// time; day-only CRM rows (a booked-meeting date, deals) last.
+const DAY_SORT = new WeakMap<Row, string>();
+const AD_DAY_RANK = "0";
+const SIGNAL_RANK = "1";
+const TIMED_RANK = "2";
+const DAY_ONLY_RANK = "3";
+// A timestamp as a sortable ISO string; "" when it isn't one.
+const isoOf = (value: unknown): string => {
+  const t = Date.parse(String(value || ""));
+  return Number.isFinite(t) ? new Date(t).toISOString() : "";
+};
+const sortKeyed = (item: Row, rank: string, at = ""): Row => {
+  DAY_SORT.set(item, `${rank}|${at}`);
+  return item;
+};
+export const compareBriefTimelineItems = (a: Row, b: Row): number =>
+  String(a.date).localeCompare(String(b.date)) ||
+  (DAY_SORT.get(a) || `${DAY_ONLY_RANK}|`).localeCompare(
+    DAY_SORT.get(b) || `${DAY_ONLY_RANK}|`
+  );
+
+/**
+ * GET-11033 — the account's ads history as timeline items:
+ *   - added_to_ads_list: when the account joined the ads list;
+ *   - ads_shown: each run of impression-only days (no gap over one day);
+ *   - ad_engagement: each day with a click or an engagement;
+ *   - ad_click: a CRM-recorded click on an ad;
+ *   - ad_visit: a website visit or form whose link came from an ad;
+ *   - social_visit: a visit, form or click whose link came from the ad
+ *     platform's site but not from an ad.
+ * Days before the account joined the list say so in the summary.
+ */
+export function toBriefAdEvents(adsTimeline?: Row | null): Row[] {
+  if (!adsTimeline) return [];
+  const events: Row[] = [];
+  const item = (date: string, type: string, summary: string, actor = "") =>
+    sortKeyed({ date, type, actor, summary, attribution: "" }, AD_DAY_RANK);
+  if (adsTimeline.added_to_list_date) {
+    events.push(
+      item(
+        dayOf(adsTimeline.added_to_list_date),
+        "added_to_ads_list",
+        "Added to your ads list"
+      )
+    );
+  }
+  type Run = {
+    start: string;
+    end: string;
+    days: number;
+    impressions: number;
+    beforeList: boolean;
+  };
+  let run: Run | null = null;
+  const closeRun = () => {
+    if (!run) return;
+    const range =
+      run.start === run.end ? run.start : `${run.start} to ${run.end}`;
+    events.push(
+      item(
+        run.start,
+        "ads_shown",
+        `Shown ads on ${countText(run.days, "day")} (${range}, ${countText(run.impressions, "impression")})${run.beforeList ? ", before added to list" : ""}`
+      )
+    );
+    run = null;
+  };
+  const days = [...((adsTimeline.ad_days as Row[]) || [])].sort((a, b) =>
+    dayOf(a.date).localeCompare(dayOf(b.date))
+  );
+  for (const day of days) {
+    const date = dayOf(day.date);
+    if (!date) continue;
+    const beforeList = day.before_list === true;
+    const clicks = Number(day.clicks) || 0;
+    const siteClicks = Number(day.landing_page_clicks) || 0;
+    const engagements = Number(day.engagements) || 0;
+    const impressions = Number(day.impressions) || 0;
+    if (clicks || siteClicks || engagements) {
+      closeRun();
+      events.push(
+        item(
+          date,
+          "ad_engagement",
+          [
+            clicks ? countText(clicks, "ad click") : "",
+            siteClicks ? countText(siteClicks, "website click") : "",
+            engagements ? countText(engagements, "engagement") : "",
+            impressions ? countText(impressions, "impression") : ""
+          ]
+            .filter(Boolean)
+            .join(", ") + (beforeList ? ", before added to list" : "")
+        )
+      );
+      continue;
+    }
+    if (!impressions) continue;
+    const current = run as Run | null;
+    if (
+      current &&
+      current.beforeList === beforeList &&
+      Date.parse(date) - Date.parse(current.end) <= 2 * DAY_MS
+    ) {
+      current.end = date;
+      current.days += 1;
+      current.impressions += impressions;
+      continue;
+    }
+    closeRun();
+    run = { start: date, end: date, days: 1, impressions, beforeList };
+  }
+  closeRun();
+  for (const visit of (adsTimeline.visits as Row[]) || []) {
+    if (!visit.activity_at) continue;
+    const fromAd = visit.ad_click_source === "ad";
+    // Only a real URL names a page; an ad click row can carry CRM text.
+    const page = /^https?:\/\//i.test(String(visit.page_url || ""))
+      ? pageWithoutQuery(visit.page_url)
+      : "";
+    const isClick = visit.activity_type === "ad_click";
+    // Type and wording agree: only a click from an ad says "an ad".
+    const summary =
+      isClick && fromAd
+        ? `Clicked an ad${page ? ` to ${page}` : ""}`
+        : isClick
+          ? `Clicked a link to ${page || "your website"} on the ad platform's site, not an ad`
+          : `${visit.activity_type === "form_submission" ? "Filled a form on" : "Visited"} ${page || "your website"} ${fromAd ? "from an ad" : "from the ad platform's site, not an ad"}`;
+    events.push(
+      sortKeyed(
+        {
+          date: dayOf(visit.activity_at),
+          // An organic link from the ad platform's site is not an ad visit,
+          // and an ad click is not a website visit.
+          type: !fromAd ? "social_visit" : isClick ? "ad_click" : "ad_visit",
+          actor: visit.contact_name || "",
+          summary,
+          attribution: ""
+        },
+        TIMED_RANK,
+        isoOf(visit.activity_at)
+      )
+    );
+  }
+  return events;
+}
+
 /**
  * One dated list, oldest first: signals, our outreach, replies, meetings,
- * opportunities. Historic (undated) signals are returned separately.
+ * opportunities and ads (GET-11033). Historic (undated) signals are returned
+ * separately.
  */
 export function toBriefTimeline({
   account,
@@ -897,23 +1054,31 @@ export function toBriefTimeline({
         });
         continue;
       }
-      timeline.push({
-        date: String(signal.signal_date).slice(0, 10),
-        type: "signal",
-        actor: contact.contact_name || "",
-        summary:
-          signal.signal_summary ||
-          `${signal.signal_type || "Signal"}${signal.vendor_name ? ` toward ${signal.vendor_name}` : ""}`,
-        attribution: ""
-      });
+      timeline.push(
+        sortKeyed(
+          {
+            date: String(signal.signal_date).slice(0, 10),
+            type: "signal",
+            actor: contact.contact_name || "",
+            summary:
+              signal.signal_summary ||
+              `${signal.signal_type || "Signal"}${signal.vendor_name ? ` toward ${signal.vendor_name}` : ""}`,
+            attribution: ""
+          },
+          SIGNAL_RANK
+        )
+      );
     }
   }
+  const adsTimeline = outreach?.ads_timeline || null;
   for (const activity of outreach?.activities || []) {
     if (!activity.activity_at) continue;
+    // GET-11033 — ad-click visits come from ads_timeline.visits instead.
+    if (adsTimeline && activity.ad_click_source) continue;
     const inbound =
       /in/i.test(String(activity.direction || "")) &&
       !/out/i.test(String(activity.direction || ""));
-    timeline.push({
+    const activityItem: Row = {
       date: String(activity.activity_at).slice(0, 10),
       type:
         activity.activity_type === "meeting"
@@ -926,7 +1091,10 @@ export function toBriefTimeline({
         .filter(Boolean)
         .join(": "),
       attribution: normalizeAttributionValue(activity.outreach_attribution)
-    });
+    };
+    timeline.push(
+      sortKeyed(activityItem, TIMED_RANK, isoOf(activity.activity_at))
+    );
   }
   const meetingDate = outreach?.outreach_timeline?.meeting_booked_date;
   if (meetingDate && !timeline.some((item) => item.type === "meeting")) {
@@ -966,7 +1134,10 @@ export function toBriefTimeline({
       });
     }
   }
-  timeline.sort((a, b) => a.date.localeCompare(b.date));
+  timeline.push(...toBriefAdEvents(adsTimeline));
+  // By day, then within a day: ad days, signals, timed rows by time, day-only
+  // rows. A same-day ad visit at 10:00 lists before the 14:00 meeting.
+  timeline.sort(compareBriefTimelineItems);
   return { timeline, pre_existing_relationships: preExisting };
 }
 

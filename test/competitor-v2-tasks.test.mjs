@@ -11,6 +11,7 @@ import {
   toChangeItems,
   toPreviousPeriod,
   toRoiReport,
+  toBriefAdEvents,
   toBriefTimeline,
   todayIso,
   toV2FilterPairs,
@@ -1391,4 +1392,177 @@ test("why_now reads real headlines and casings cleanly", () => {
     ).length <= 41
   );
   assert.equal(uniqueNames("Hubspot, HubSpot, Gong"), "Hubspot, Gong");
+});
+
+// GET-11033 — ad exposure in the brief timeline.
+test("the brief timeline adds the account's ads history", () => {
+  const ads = {
+    added_to_list_date: "2026-11-17",
+    ad_days: [
+      { date: "2026-11-10", impressions: 5, before_list: true },
+      { date: "2026-11-20", impressions: 4 },
+      { date: "2026-11-21", impressions: 6 },
+      {
+        date: "2026-11-25",
+        impressions: 3,
+        clicks: 2,
+        landing_page_clicks: 1,
+        engagements: 2
+      }
+    ],
+    visits: [
+      {
+        activity_at: "2026-11-26T10:00:00.000Z",
+        activity_type: "page_visit",
+        ad_click_source: "ad",
+        page_url: "https://thrive.com/demo?li_fat_id=abc",
+        contact_name: "Matt"
+      },
+      {
+        activity_at: "2026-11-27T10:00:00.000Z",
+        activity_type: "form_submission",
+        ad_click_source: "social",
+        page_url: "https://thrive.com/news?utm_source=linkedin"
+      }
+    ]
+  };
+  const { timeline } = toBriefTimeline({
+    account: { contacts: [] },
+    outreach: {
+      ads_timeline: ads,
+      activities: [
+        // Listed once, from ads_timeline.visits.
+        {
+          activity_type: "page_visit",
+          activity_at: "2026-11-26T10:00:00Z",
+          ad_click_source: "ad",
+          subject: "https://thrive.com/demo?li_fat_id=abc"
+        },
+        {
+          activity_type: "meeting",
+          activity_at: "2026-11-30T20:00:00Z",
+          subject: "Intro"
+        }
+      ]
+    }
+  });
+  assert.deepEqual(
+    timeline.map((item) => [item.date, item.type]),
+    [
+      ["2026-11-10", "ads_shown"],
+      ["2026-11-17", "added_to_ads_list"],
+      ["2026-11-20", "ads_shown"],
+      ["2026-11-25", "ad_engagement"],
+      ["2026-11-26", "ad_visit"],
+      // An organic link from the platform's site is not an ad visit.
+      ["2026-11-27", "social_visit"],
+      ["2026-11-30", "meeting"]
+    ]
+  );
+  assert.match(timeline[0].summary, /before added to list/);
+  assert.equal(
+    timeline[2].summary,
+    "Shown ads on 2 days (2026-11-20 to 2026-11-21, 10 impressions)"
+  );
+  assert.equal(
+    timeline[3].summary,
+    "2 ad clicks, 1 website click, 2 engagements, 3 impressions"
+  );
+  assert.equal(timeline[4].actor, "Matt");
+  assert.equal(
+    timeline[4].summary,
+    "Visited https://thrive.com/demo from an ad"
+  );
+  assert.match(timeline[5].summary, /^Filled a form on .* not an ad$/);
+  // Tracking parameters (and the platform name) stay out of the output.
+  assert.doesNotMatch(JSON.stringify(timeline), /linkedin/i);
+  assert.ok(
+    timeline.every((item) => item.attribution === "" || item.type === "meeting")
+  );
+});
+
+test("a same-day ad visit lists before the meeting it led to", () => {
+  const { timeline } = toBriefTimeline({
+    account: { contacts: [] },
+    outreach: {
+      ads_timeline: {
+        added_to_list_date: "2026-11-17",
+        ad_days: [
+          {
+            date: "2026-12-05",
+            impressions: 3,
+            clicks: 1,
+            landing_page_clicks: 1,
+            engagements: 0,
+            before_list: false
+          }
+        ],
+        visits: [
+          // Newest first, as the API sends them.
+          {
+            activity_at: "2026-12-05T15:00:00.000Z",
+            activity_type: "page_visit",
+            ad_click_source: "ad",
+            page_url: "https://acme.com/pricing"
+          },
+          {
+            activity_at: "2026-12-05T09:00:00.000Z",
+            activity_type: "ad_click",
+            ad_click_source: "ad",
+            page_url: "Clicked ad in campaign"
+          }
+        ]
+      },
+      activities: [
+        {
+          activity_type: "meeting",
+          activity_at: "2026-12-05T16:00:00.000Z",
+          subject: "Demo"
+        }
+      ]
+    }
+  });
+  assert.deepEqual(
+    timeline
+      .filter((item) => item.date === "2026-12-05")
+      .map((item) => item.type),
+    ["ad_engagement", "ad_click", "ad_visit", "meeting"]
+  );
+  const day = timeline.filter((item) => item.date === "2026-12-05");
+  // An ad click row's CRM text is not a page.
+  assert.equal(day[1].summary, "Clicked an ad");
+  assert.equal(day[2].summary, "Visited https://acme.com/pricing from an ad");
+});
+
+test("an ad click from the platform's site is a social visit, not an ad", () => {
+  const events = toBriefAdEvents({
+    visits: [
+      {
+        activity_at: "2026-12-05T09:00:00.000Z",
+        activity_type: "ad_click",
+        ad_click_source: "social",
+        page_url: "https://acme.com/pricing"
+      }
+    ]
+  });
+  assert.equal(events[0].type, "social_visit");
+  assert.doesNotMatch(events[0].summary, /Clicked an ad/);
+  assert.match(events[0].summary, /not an ad$/);
+});
+
+test("no ads timeline adds no ad events", () => {
+  assert.deepEqual(toBriefAdEvents(null), []);
+  const { timeline } = toBriefTimeline({
+    account: { contacts: [] },
+    outreach: {
+      activities: [
+        {
+          activity_type: "page_visit",
+          activity_at: "2026-11-26T10:00:00Z",
+          ad_click_source: "ad"
+        }
+      ]
+    }
+  });
+  assert.equal(timeline.length, 1);
 });
