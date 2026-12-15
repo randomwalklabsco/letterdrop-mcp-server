@@ -879,15 +879,6 @@ const countText = (n: number, word: string) =>
 // reader needs and can name the ad platform.
 const pageWithoutQuery = (url: unknown) => String(url || "").split(/[?#]/)[0];
 
-/**
- * GET-11033 — the account's ads history as timeline items:
- *   - added_to_ads_list: when the account joined the ads list;
- *   - ads_shown: each run of impression-only days (no gap over one day);
- *   - ad_engagement: each day with a click or an engagement;
- *   - ad_visit: a website visit or form whose link came from an ad
- *     ("from an ad") or from the ad platform's site otherwise.
- * Days before the account joined the list say so in the summary.
- */
 // GET-11033 — how timeline items sort within one day, kept off the items
 // themselves. Ad days have no time, so they go first (an ad shown that day
 // came no later than what followed); signals next; then timestamped rows by
@@ -912,6 +903,17 @@ export const compareBriefTimelineItems = (a: Row, b: Row): number =>
     DAY_SORT.get(b) || `${DAY_ONLY_RANK}|`
   );
 
+/**
+ * GET-11033 — the account's ads history as timeline items:
+ *   - added_to_ads_list: when the account joined the ads list;
+ *   - ads_shown: each run of impression-only days (no gap over one day);
+ *   - ad_engagement: each day with a click or an engagement;
+ *   - ad_click: a CRM-recorded click on an ad;
+ *   - ad_visit: a website visit or form whose link came from an ad;
+ *   - social_visit: a visit, form or click whose link came from the ad
+ *     platform's site but not from an ad.
+ * Days before the account joined the list say so in the summary.
+ */
 export function toBriefAdEvents(adsTimeline?: Row | null): Row[] {
   if (!adsTimeline) return [];
   const events: Row[] = [];
@@ -999,16 +1001,21 @@ export function toBriefAdEvents(adsTimeline?: Row | null): Row[] {
     const page = /^https?:\/\//i.test(String(visit.page_url || ""))
       ? pageWithoutQuery(visit.page_url)
       : "";
+    const isClick = visit.activity_type === "ad_click";
+    // Type and wording agree: only a click from an ad says "an ad".
     const summary =
-      visit.activity_type === "ad_click"
+      isClick && fromAd
         ? `Clicked an ad${page ? ` to ${page}` : ""}`
-        : `${visit.activity_type === "form_submission" ? "Filled a form on" : "Visited"} ${page || "your website"} ${fromAd ? "from an ad" : "from the ad platform's site, not an ad"}`;
+        : isClick
+          ? `Clicked a link to ${page || "your website"} on the ad platform's site, not an ad`
+          : `${visit.activity_type === "form_submission" ? "Filled a form on" : "Visited"} ${page || "your website"} ${fromAd ? "from an ad" : "from the ad platform's site, not an ad"}`;
     events.push(
       sortKeyed(
         {
           date: dayOf(visit.activity_at),
-          // An organic link from the ad platform's site is not an ad visit.
-          type: fromAd ? "ad_visit" : "social_visit",
+          // An organic link from the ad platform's site is not an ad visit,
+          // and an ad click is not a website visit.
+          type: !fromAd ? "social_visit" : isClick ? "ad_click" : "ad_visit",
           actor: visit.contact_name || "",
           summary,
           attribution: ""

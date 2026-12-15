@@ -1526,12 +1526,28 @@ test("a same-day ad visit lists before the meeting it led to", () => {
     timeline
       .filter((item) => item.date === "2026-12-05")
       .map((item) => item.type),
-    ["ad_engagement", "ad_visit", "ad_visit", "meeting"]
+    ["ad_engagement", "ad_click", "ad_visit", "meeting"]
   );
   const day = timeline.filter((item) => item.date === "2026-12-05");
   // An ad click row's CRM text is not a page.
   assert.equal(day[1].summary, "Clicked an ad");
   assert.equal(day[2].summary, "Visited https://acme.com/pricing from an ad");
+});
+
+test("an ad click from the platform's site is a social visit, not an ad", () => {
+  const events = toBriefAdEvents({
+    visits: [
+      {
+        activity_at: "2026-12-05T09:00:00.000Z",
+        activity_type: "ad_click",
+        ad_click_source: "social",
+        page_url: "https://acme.com/pricing"
+      }
+    ]
+  });
+  assert.equal(events[0].type, "social_visit");
+  assert.doesNotMatch(events[0].summary, /Clicked an ad/);
+  assert.match(events[0].summary, /not an ad$/);
 });
 
 test("no ads timeline adds no ad events", () => {
