@@ -515,7 +515,12 @@ const SIGNAL_VERBS: Record<string, string> = {
   Comment: "Commented on",
   Follow: "Followed",
   Connection: "Joined the network of",
-  // The neutral label API v2 can send in place of the four above.
+  // The neutral labels API v2 sends the review demo workspace in place of
+  // the four above (letterbox api-v2-neutral-vocabulary).
+  Reaction: "Reacted to",
+  Reply: "Replied to",
+  "Audience growth": "Started tracking",
+  "Network activity": "Joined the network of",
   Activity: "Showed activity toward"
 };
 

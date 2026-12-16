@@ -15,6 +15,7 @@ import {
   toBriefTimeline,
   todayIso,
   toV2FilterPairs,
+  toWhatTheyDid,
   toWhyNow,
   toWorkStatus,
   V2_FILTER_JSON_SCHEMA,
@@ -1565,4 +1566,22 @@ test("no ads timeline adds no ad events", () => {
     }
   });
   assert.equal(timeline.length, 1);
+});
+
+test("the neutral signal types the review demo workspace gets read as plain lines", () => {
+  const line = (signal_type) =>
+    toWhatTheyDid(
+      {
+        contact_type: "Signal Contact",
+        signals: [
+          { signal_type, vendor_name: "Rival", signal_date: "2026-12-01" }
+        ]
+      },
+      Date.parse("2026-12-16"),
+      "2026-12-01"
+    );
+  assert.equal(line("Reaction"), "Reacted to Rival");
+  assert.equal(line("Reply"), "Replied to Rival");
+  assert.equal(line("Audience growth"), "Started tracking Rival");
+  assert.equal(line("Network activity"), "Joined the network of Rival");
 });
