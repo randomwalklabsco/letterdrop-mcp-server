@@ -632,7 +632,7 @@ test("a refused workspace switch says what the user can do", async () => {
     toolHandlers.set_active_workspace(noUser.client, {
       publication_id: "65f0000000000000000000aa"
     }),
-    /Reconnect Letterdrop/
+    /Sign in to Letterdrop again/
   );
   const noAccess = fakeLetterbox({
     "PUT /api/v2/workspaces/active": refusal(404, "workspace_not_found")
@@ -661,7 +661,7 @@ test("a refused workspace switch says what the user can do", async () => {
     }),
     (error) =>
       /workspace_id: Invalid/.test(error.message) &&
-      !/Reconnect/.test(error.message)
+      !/Sign in to Letterdrop again/.test(error.message)
   );
 });
 
@@ -760,7 +760,7 @@ test("a 401 from the API becomes a reconnect challenge on the tool result", asyn
     "https://mcp.example.com/.well-known/oauth-protected-resource/mcp";
   const result = toToolErrorResult(caught, prmUrl);
   assert.equal(result.isError, true);
-  assert.match(result.content[0].text, /reconnect Letterdrop/i);
+  assert.match(result.content[0].text, /sign in to Letterdrop again/i);
   assert.deepEqual(result._meta["mcp/www_authenticate"], [
     `Bearer resource_metadata="${prmUrl}", error="invalid_token", error_description="${INVALID_TOKEN_DESCRIPTION}"`
   ]);
@@ -833,6 +833,63 @@ test("activity leads are read over v2 with the old argument names", async () => 
     contact_countries: ["United States"],
     page_size: ["10"]
   });
+});
+
+test("activity leads pass through neutral field names and accept neutral activity types", async () => {
+  const { client, calls } = fakeLetterbox({
+    "GET /api/v2/engagements": envelope(
+      {
+        engagements: [
+          {
+            engagement_type: "activity",
+            engagement_date: "2026-12-01T10:00:00.000Z",
+            contact_name: "Jane Doe",
+            engaged_with_name: "Sam Seller",
+            activity_url: "https://example.com/items/1",
+            activity_text: "Great point"
+          }
+        ]
+      },
+      { pagination: { total: 1, has_more: false, next_cursor: null } }
+    )
+  });
+  const result = JSON.parse(
+    await toolHandlers.get_activity_leads(client, {
+      activity_types: [
+        "reaction",
+        "reply",
+        "audience_growth",
+        "page_activity",
+        "network_activity"
+      ]
+    })
+  );
+  const [lead] = result.leads;
+  assert.equal(lead.engagement_type, "activity");
+  assert.equal(lead.activity_url, "https://example.com/items/1");
+  assert.equal(lead.activity_text, "Great point");
+  assert.equal("post_url" in lead, false);
+  assert.equal("comment_text" in lead, false);
+  assert.deepEqual(queryOf(calls[0]).engagement_type, [
+    "like",
+    "comment",
+    "follow",
+    "company_follow",
+    "connection_accepted"
+  ]);
+});
+
+test("tool descriptions and listed values avoid social-network action words", () => {
+  const banned =
+    /\b(likes?|liked|comments?|commented|follow(s|ed|ers?|ing)?|posts?|posted|connect(s|ed|ion|ions)?|reconnect\w*)\b/i;
+  const listed = JSON.stringify(
+    tools.map((tool) => ({
+      title: tool.title,
+      description: tool.description,
+      inputSchema: tool.inputSchema
+    }))
+  );
+  assert.doesNotMatch(listed, banned);
 });
 
 test("seniorities the API does not know become job titles; end_date covers the day", async () => {

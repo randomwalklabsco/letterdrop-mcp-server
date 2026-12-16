@@ -89,7 +89,7 @@ export async function handleGetPublicProfile(
 export const getPublicProfileTool = {
   name: "get_public_profile",
   description:
-    "Get everything public about one person from their profile URL: name, current title, about, full job history, education, skills, interests, projects, and their content from the last 90 days (their own content, content they shared, and comments they left, newest first). Works for anyone, not just people in your Competitor Signals table. Use it to research a person before outreach, or to check whether someone has put out content on a topic you care about. To find people at an account, use get_account_brief instead. An uncached lookup uses workspace credits; the same person is cached for a day.",
+    "Get everything public about one person from their profile URL: name, current title, about, full job history, education, skills, interests, projects, and their content from the last 90 days (their own content, content they shared, and replies they wrote, newest first). Works for anyone, not just people in your Competitor Signals table. Use it to research a person before outreach, or to check whether someone has put out content on a topic you care about. To find people at an account, use get_account_brief instead. An uncached lookup uses workspace credits; the same person is cached for a day.",
   inputSchema: {
     type: "object",
     properties: {

@@ -12,10 +12,10 @@
 import { isUnauthorizedError } from "./client/letterbox-client.js";
 
 export const INVALID_TOKEN_DESCRIPTION =
-  "The access token expired or was revoked. Reconnect Letterdrop.";
+  "The access token expired or was revoked. Sign in to Letterdrop again.";
 
 const RECONNECT_TEXT =
-  "Letterdrop could not authorize this request: the connection's access token expired or was revoked. Ask the user to reconnect Letterdrop (sign in again), then retry.";
+  "Letterdrop could not authorize this request: the access token for this sign-in expired or was revoked. Ask the user to sign in to Letterdrop again, then retry.";
 
 /** The WWW-Authenticate challenge for a refused token, RFC 6750 §3. */
 export function invalidTokenChallenge(resourceMetadataUrl: string): string {
