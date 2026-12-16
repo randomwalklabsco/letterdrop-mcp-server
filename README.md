@@ -48,8 +48,8 @@ Every tool is a thin layer over the published [Letterdrop API v2](https://docs.l
 | `get_workflow`                          | read   | `GET /workflows/{id}`                                                                            | One workflow's steps in order (source, filters, actions), without their settings.                                       |
 | `get_workflow_lead_execution`           | read   | `GET /workflows/{id}/runs/lookup`                                                                | How one person moved through a workflow: each step's status and the reason it passed, failed or was skipped.            |
 | `get_public_profile`                    | read   | `GET /public-profiles/lookup`                                                                    | Anyone's public profile from their profile URL, and their content from the last 90 days.                                |
-| `list_workspaces`                       | read   | `GET /workspaces`                                                                                | The workspaces this connection can see, with the active one flagged.                                                    |
-| `set_active_workspace`                  | write  | `PUT /workspaces/active`                                                                         | Switches which workspace the other tools read, without reconnecting.                                                    |
+| `list_workspaces`                       | read   | `GET /workspaces`                                                                                | The workspaces this sign-in can see, with the active one flagged.                                                       |
+| `set_active_workspace`                  | write  | `PUT /workspaces/active`                                                                         | Switches which workspace the other tools read, without signing in again.                                                |
 
 Every tool carries a `title` and the `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` annotations. `openWorldHint` is false on every tool but `get_public_profile`: the others act only on the caller's own Letterdrop workspace, while `get_public_profile` reads public data about a person the caller names. `update_account`, `remove_target_accounts` and the two Knowledge Base updates are marked destructive, because they remove or replace stored data (a claim can replace a teammate's claim).
 
@@ -69,7 +69,7 @@ CRM records and your teammates' names and work email addresses.
 
 `get_public_profile` also returns, for one profile URL the user supplies, that
 person's public professional profile (name, title, about, job history,
-education, skills, interests, projects, follower count, photo) and their public
+education, skills, interests, projects, audience size, photo) and their public
 professional content from the last 90 days. It works for people outside the
 workspace too, and is read on request, one person at a time.
 
