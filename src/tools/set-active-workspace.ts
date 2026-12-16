@@ -40,10 +40,10 @@ function switchFailureReason(error: Error): string {
       error.code === "invalid_request" &&
       !error.message.trim().startsWith("workspace_id:")
     ) {
-      return `${error.message} This connection is not tied to a user (an API key or an older connection), so it cannot switch workspaces. Reconnect Letterdrop and try again.`;
+      return `${error.message} This sign-in is not tied to a user (an API key or an older sign-in), so it cannot switch workspaces. Sign in to Letterdrop again and try again.`;
     }
     if (error.status === 404 && error.code === "workspace_not_found") {
-      return `${error.message} The user has no access to that workspace; call list_workspaces for the ids this connection can use.`;
+      return `${error.message} The user has no access to that workspace; call list_workspaces for the ids this sign-in can use.`;
     }
   }
   return error.message;
@@ -77,7 +77,7 @@ export async function handleSetActiveWorkspace(
 export const setActiveWorkspaceTool = {
   name: "set_active_workspace",
   description:
-    "Switch the active workspace so subsequent tools read a different workspace, without reconnecting. Call list_workspaces first to get valid workspace ids. Fails if the user does not have access to the target workspace.",
+    "Switch the active workspace so subsequent tools read a different workspace, without signing in again. Call list_workspaces first to get valid workspace ids. Fails if the user does not have access to the target workspace.",
   inputSchema: {
     type: "object",
     properties: {

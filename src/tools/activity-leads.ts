@@ -12,17 +12,29 @@ import type { LetterboxClient } from "../client/letterbox-client.js";
 import type { QueryPairs } from "../client/api-v2-query.js";
 import { toPublishedRecord } from "../client/business-contact.js";
 
+/**
+ * The activity types the tool lists. Each maps to an engagement_type the API
+ * filters on (see ENGAGEMENT_TYPE_OF).
+ */
+const LISTED_ACTIVITY_TYPES = [
+  "reaction",
+  "reply",
+  "profile_view",
+  "audience_growth",
+  "page_activity",
+  "network_activity"
+] as const;
+
 const ACTIVITY_TYPES = [
+  ...LISTED_ACTIVITY_TYPES,
+  // Older names, still accepted so existing callers keep working.
   "like",
   "comment",
-  "profile_view",
   "follower",
   "organization_follower",
   "connection_accepted",
-  // The names rows come back with (engagement_type).
   "follow",
   "company_follow",
-  // Aliases the extended server accepted.
   "liked_ads",
   "followed_company"
 ] as const;
@@ -32,10 +44,15 @@ export const ENGAGEMENT_TYPE_OF: Record<
   (typeof ACTIVITY_TYPES)[number],
   string
 > = {
+  reaction: "like",
+  reply: "comment",
+  profile_view: "profile_view",
+  audience_growth: "follow",
+  page_activity: "company_follow",
+  network_activity: "connection_accepted",
   like: "like",
   liked_ads: "like",
   comment: "comment",
-  profile_view: "profile_view",
   follower: "follow",
   follow: "follow",
   organization_follower: "company_follow",
@@ -165,10 +182,7 @@ export const ActivityLeadsSchema = z.object({
 
 export type ActivityLeadsInput = z.infer<typeof ActivityLeadsSchema>;
 
-function isAbsentOrDefault(
-  value: unknown,
-  defaults: unknown[] = []
-): boolean {
+function isAbsentOrDefault(value: unknown, defaults: unknown[] = []): boolean {
   if (value === undefined || value === null) return true;
   if (typeof value === "string" && value.trim() === "") return true;
   return defaults.includes(typeof value === "string" ? value.trim() : value);
@@ -236,8 +250,14 @@ export async function handleActivityLeads(
       company_size: published.company_size ?? "",
       company_hq_country: published.company_hq_country ?? "",
       engaged_with_name: published.engaged_with_name ?? "",
-      post_url: published.post_url ?? null,
-      comment_text: published.comment_text ?? null
+      // The API may name these activity_url / activity_text; pass through
+      // whichever names it sent.
+      ...("activity_url" in published
+        ? { activity_url: published.activity_url ?? null }
+        : { post_url: published.post_url ?? null }),
+      ...("activity_text" in published
+        ? { activity_text: published.activity_text ?? null }
+        : { comment_text: published.comment_text ?? null })
     };
   });
   return JSON.stringify(
@@ -257,7 +277,7 @@ export async function handleActivityLeads(
 export const activityLeadsTool = {
   name: "get_activity_leads",
   description:
-    "People showing activity on your own team's content and profiles (your people and your company pages), newest first. This is activity toward your team, not a competitor signal. Each row has the person (business details only), their company, engagement_type and engagement_date; engaged_with_name and post_url say which of your people or pages and which piece of content it was, and comment_text carries the text the person wrote, when there is one. Omit activity_types for every type; activity_types ['connection_accepted'] with start_date/end_date lists the accepted invitations in a window. Page with cursor (pagination.next_cursor; there is no offset); pagination.total is the full count.",
+    "People showing activity on your own team's content and profiles (your people and your company pages), newest first. This is activity toward your team, not a competitor signal. Each row has the person (business details only), their company, engagement_type and engagement_date; engaged_with_name says which of your people or pages it was, the URL field links the piece of content, and the text field carries what the person wrote, when there is any. Omit activity_types for every type; activity_types ['network_activity'] with start_date/end_date lists new network activity in a window. Page with cursor (pagination.next_cursor; there is no offset); pagination.total is the full count.",
   inputSchema: {
     type: "object",
     properties: {
@@ -272,9 +292,9 @@ export const activityLeadsTool = {
       },
       activity_types: {
         type: "array",
-        items: { type: "string", enum: [...ACTIVITY_TYPES] },
+        items: { type: "string", enum: [...LISTED_ACTIVITY_TYPES] },
         description:
-          "Activity types. Rows report engagement_type, where follower comes back as follow and organization_follower as company_follow (both names are accepted here); the others keep their name. liked_ads and followed_company are older aliases of like and company_follow."
+          "Activity types: reaction, reply, profile_view, audience_growth (people starting to track one of your people), page_activity (the same for your company pages) and network_activity. Omit for every type."
       },
       job_titles: {
         type: "array",

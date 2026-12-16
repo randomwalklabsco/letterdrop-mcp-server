@@ -59,19 +59,19 @@ const BUYER_FILTERS_SECTION = `## Buyer filters and company context
 
 const TEAM_ACTIVITY_AND_WORKFLOWS_SECTION = `## Activity toward your own team, and workflows
 
-- \`get_activity_leads\` lists people showing activity on the workspace's own team members' and company pages' content and profiles, newest first. This is activity toward the user's team, not a competitor signal; do not mix the two when you report. Use \`activity_types: ["connection_accepted"]\` with dates for invitations accepted in a window.
+- \`get_activity_leads\` lists people showing activity on the workspace's own team members' and company pages' content and profiles, newest first. This is activity toward the user's team, not a competitor signal; do not mix the two when you report. Use \`activity_types: ["network_activity"]\` with dates for new network activity in a window.
 - \`get_workflow\` describes one automation workflow (its source, filters and actions in order). \`get_workflow_lead_execution\` shows how one person moved through it: each step's status and the reason a filter passed or failed. Use them to answer "why did (or didn't) this person get contacted?". Both need the workflow's id, the last part of its URL in the app; ask for it if the user has not given it.
 
 ## One person's public profile
 
-- \`get_public_profile\` takes a person's profile URL and returns their public profile (current title, about, job history, education, skills, interests, projects) and their content from the last 90 days: their own content, content they shared and comments they left, newest first. It works for anyone, not only people in the workspace. Use it to research someone before outreach, or to check whether a list of people has put out content on a topic the user cares about, then judge relevance yourself from \`content_text\`.
+- \`get_public_profile\` takes a person's profile URL and returns their public profile (current title, about, job history, education, skills, interests, projects) and their content from the last 90 days: their own content, content they shared and replies they wrote, newest first. It works for anyone, not only people in the workspace. Use it to research someone before outreach, or to check whether a list of people has put out content on a topic the user cares about, then judge relevance yourself from \`content_text\`.
 - It needs the profile URL; it does not search by name. To find people at an account, use \`get_account_brief\`.
 - An uncached lookup uses workspace credits and the same person is cached for a day, so do not call it again for someone you already looked up in this conversation. Pass \`max_content: 0\` when you only need the profile.
 - A not-found answer means the profile is private, deleted or could not be read; say so rather than guessing who the person is.`;
 
 const ADS_SECTION = `## Ads: two draft campaigns on the Letterdrop audience
 
-1. \`ads_status\` first. If \`campaigns_allowed\` is false, or \`image_ads_allowed\` is false and the user wants an image ad, give them \`next_step\` (reconnect ads in Letterdrop) and stop.
+1. \`ads_status\` first. If \`campaigns_allowed\` is false, or \`image_ads_allowed\` is false and the user wants an image ad, give them \`next_step\` (re-link ads in Letterdrop) and stop.
 2. \`ads_sync_audience\` puts the Letterdrop audience (\`sell_now\` by default, or \`marketing\`) and the exclusion list (customers, open deals, competitors) into the ad account. The ad platform takes up to 48 hours to match a new list; until \`ready\` is true, say so and come back later rather than retrying.
 3. \`ads_create_campaign\` once per campaign: \`display\` (single image, website visits) and \`message\` (message ad with a lead form). Confirm the daily budget (at least 10) with the user. \`audience_too_small\` means the facets cut the audience under the platform's 300 minimum: drop or widen a facet.
 4. \`ads_add_ad\` with the copy the user approved. For a message ad, ask the user who should send it and pass their name, profile link or person URN as \`sender\`; the platform must have approved them for the ad account. On \`sender_not_found\`, show the known senders and members and ask again. On \`sender_not_approved\`, give the user the link, the steps and the \`ad_details\` it returns.
@@ -81,8 +81,8 @@ The server always keeps audience expansion and the Audience Network off, exclude
 
 const WORKSPACES_SECTION = `## Workspaces
 
-- \`list_workspaces\` names the workspaces this connection can see and flags the active one. Every other tool reads the active workspace, so check it before reporting numbers to a user who has more than one.
-- \`set_active_workspace\` switches the active workspace to an id from \`list_workspaces\`, without reconnecting. When the user asks about a different workspace, switch first and say which workspace the answer comes from, rather than reporting the wrong workspace's numbers. The switch lasts until the user switches again or reconnects.`;
+- \`list_workspaces\` names the workspaces this sign-in can see and flags the active one. Every other tool reads the active workspace, so check it before reporting numbers to a user who has more than one.
+- \`set_active_workspace\` switches the active workspace to an id from \`list_workspaces\`, without signing in again. When the user asks about a different workspace, switch first and say which workspace the answer comes from, rather than reporting the wrong workspace's numbers. The switch lasts until the user switches again or signs in again.`;
 
 /**
  * The playbook for this server: the competitor accounts tools, target
