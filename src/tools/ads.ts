@@ -62,7 +62,7 @@ export async function handleAdsStatus(
 export const adsStatusTool = {
   name: "ads_status",
   description:
-    "Where the workspace's ads setup stands. Call it first. Returns the connection (`campaigns_allowed`: it can create campaigns; `image_ads_allowed`: it can post image ads as the company page; when false, follow `next_step`), the ad accounts with the connected member's role, the Letterdrop audiences and the exclusion list in the ad account (`ad_segment_urn` empty means not uploaded yet; the ad platform takes up to 48 hours to match), the campaigns in the Letterdrop Signals campaign group, and, with `include_senders: true`, `message_senders`: `known_senders` (senders of the ad account's existing message ads, so approved) and `account_members` (people who manage the ad account; not necessarily approved senders). The ad platform has no list of approved senders.",
+    "Where the workspace's ads setup stands. Call it first. `ready_for_campaigns` says whether ads_create_campaign can run; when false, `blockers` say what's missing and `next_step` how to fix the first one. Returns the connection (`campaigns_allowed`: it can create campaigns; `image_ads_allowed`: it can post image ads as the company page, and `image_ads_note` says why not; when either is false, follow `next_step`), the ad accounts with the connected member's role, the Letterdrop audiences and the exclusion list in the ad account (`ad_segment_urn` empty means not uploaded yet; the ad platform takes up to 48 hours to match; `can_target` and `targeting_note` say whether a campaign can target each audience now), the campaigns in the Letterdrop Signals campaign group, `lead_form_links` (lead form links saved from the last message ad and ones on the ad account's existing lead forms, to suggest; always confirm them with the user), and, with `include_senders: true`, `message_senders`: `known_senders` (senders of the ad account's existing message ads, so approved) and `account_members` (people who manage the ad account; not necessarily approved senders). The ad platform has no list of approved senders.",
   inputSchema: {
     type: "object",
     properties: {
@@ -241,7 +241,7 @@ export async function handleAdsAddAd(
 export const adsAddAdTool = {
   name: "ads_add_ad",
   description:
-    "Add a DRAFT ad to a campaign ads_create_campaign made. display: the image is posted as the ad account's company page (needs `image_ads_allowed` and a page role: Super admin, Content admin or Sponsored Content Poster). message: ask the user who should send it first. Creates the message, a lead form and the ad. The sender must be approved for the ad account. `sender_not_found` lists the known senders and account members to choose from. `sender_not_approved` gives the campaign's ad-platform link, the steps to request the sender, and `ad_details` the user can fill in there; pass them on to the user. Only campaigns in the Letterdrop Signals group. Show the user the copy before calling it.",
+    "Add a DRAFT ad to a campaign ads_create_campaign made. display: the image is posted as the ad account's company page (needs `image_ads_allowed` and a page role: Super admin, Content admin or Sponsored Content Poster). message: ask the user who should send it first. The lead form needs `privacy_policy_url` and `thank_you_url`: suggest the ones in ads_status `lead_form_links` (or, with none, search the web for the company's privacy policy page), and ask the user to confirm or change them every time; never use a link the user hasn't confirmed. Both must be https pages that load (`invalid_lead_form_link` otherwise). Creates the message, a lead form and the ad. The sender must be approved for the ad account. `sender_not_found` lists the known senders and account members to choose from. `sender_not_approved` gives the campaign's ad-platform link, the steps to request the sender, and `ad_details` the user can fill in there; pass them on to the user. Only campaigns in the Letterdrop Signals group. Show the user the copy before calling it.",
   inputSchema: {
     type: "object",
     properties: {
@@ -342,7 +342,11 @@ export const adsAddAdTool = {
                 description: "Form headline, 60 characters at most"
               },
               description: { type: "string" },
-              privacy_policy_url: { type: "string" },
+              privacy_policy_url: {
+                type: "string",
+                description:
+                  "https link to the company's privacy policy, confirmed by the user"
+              },
               legal_disclaimer: { type: "string" },
               fields: {
                 type: "array",
@@ -353,7 +357,8 @@ export const adsAddAdTool = {
               thank_you_message: { type: "string" },
               thank_you_url: {
                 type: "string",
-                description: "https page shown after the form is sent"
+                description:
+                  "https page shown after the form is sent, confirmed by the user"
               }
             },
             required: ["headline", "privacy_policy_url", "thank_you_url"]
