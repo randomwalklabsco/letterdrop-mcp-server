@@ -202,7 +202,7 @@ export async function handleAdsCreateCampaign(
 export const adsCreateCampaignTool = {
   name: "ads_create_campaign",
   description:
-    "Create a DRAFT campaign (an ad set) in the Letterdrop Signals campaign group: display (single-image ad, website visits, automated CPC bidding) or message (message ad with a lead form). It targets the Letterdrop audience, narrowed by the facets you pass, and always excludes the exclusion list; audience expansion and the Audience Network are off. Refused when the platform counts under 300 members (`audience_too_small`: widen the facets) or the daily budget is under 10. For a message campaign, ask the user who should send the message ads and pass `sender`: the ad platform is asked whether they're approved before the campaign is made (`sender_not_approved` returns the steps and link to request them; no campaign is created). The platform's API can't list approved senders, so this is the only check. Nothing spends until ads_update_campaign turns it on. Confirm the budget with the user first.",
+    "Create a DRAFT campaign (an ad set) in the Letterdrop Signals campaign group: display (single-image ad, website visits, automated CPC bidding) or message (message ad with a lead form). It targets the Letterdrop audience, narrowed by the facets you pass, and always excludes the exclusion list; audience expansion and the Audience Network are off. Refused when the platform counts under 300 members (`audience_too_small`: widen the facets) or the daily budget is under 10. For a message campaign, ask the user who should send the message ads and pass `sender`: the ad platform is asked whether they're approved. `sender.approved: false` means they aren't yet; the draft campaign is still made, and `sender.campaign_manager_url` and `sender.note` give the link to this campaign's ads and the steps to request them: pass those on, then run ads_add_ad once they've approved. The platform's API can't list approved senders or send the request. Nothing spends until ads_update_campaign turns it on. Confirm the budget with the user first.",
   inputSchema: {
     type: "object",
     properties: {
@@ -220,7 +220,7 @@ export const adsCreateCampaignTool = {
       sender: {
         type: "string",
         description:
-          "message only: who the message ads come from, as the user named them: their name, profile link, or urn:li:person:<id>. Checked before the campaign is made."
+          "message only: who the message ads come from, as the user named them: their name, profile link, or urn:li:person:<id>. Checked with the ad platform; the response says whether they're approved."
       },
       daily_budget: {
         type: "number",
@@ -303,7 +303,7 @@ export async function handleAdsAddAd(
 export const adsAddAdTool = {
   name: "ads_add_ad",
   description:
-    "Add a DRAFT ad to a campaign ads_create_campaign made. display: the image is posted as the ad account's company page (needs `image_ads_allowed` and a page role: Super admin, Content admin or Sponsored Content Poster). message: the sender checked by ads_create_campaign is used unless you pass another. The lead form needs `privacy_policy_url` and `thank_you_url`: suggest the ones in ads_status `lead_form_links` (or, with none, search the web for the company's privacy policy page), and ask the user to confirm or change them every time; never use a link the user hasn't confirmed. Both must be https pages that load (`invalid_lead_form_link` otherwise). Creates the message, a lead form and the ad. The sender must be approved for the ad account. `sender_not_found` lists the known senders and account members to choose from. `sender_not_approved` gives the campaign's ad-platform link, the steps to request the sender, and `ad_details` the user can fill in there; pass them on to the user. Only campaigns in the Letterdrop Signals group. Show the user the copy before calling it.",
+    "Add a DRAFT ad to a campaign ads_create_campaign made. display: the image is posted as the ad account's company page (needs `image_ads_allowed` and a page role: Super admin, Content admin or Sponsored Content Poster). message: the sender named in ads_create_campaign is used unless you pass another. The lead form needs `privacy_policy_url` and `thank_you_url`: suggest the ones in ads_status `lead_form_links` (or, with none, search the web for the company's privacy policy page), and ask the user to confirm or change them every time; never use a link the user hasn't confirmed. Both must be https pages that load (`invalid_lead_form_link` otherwise). Creates the message, a lead form and the ad. The sender must be approved for the ad account. `sender_not_found` lists the known senders and account members to choose from. `sender_not_approved` gives the campaign's ad-platform link, the steps to request the sender, and `ad_details` the user can fill in there; pass them on to the user. Only campaigns in the Letterdrop Signals group. Show the user the copy before calling it.",
   inputSchema: {
     type: "object",
     properties: {
@@ -358,7 +358,7 @@ export const adsAddAdTool = {
           sender: {
             type: "string",
             description:
-              "Who the message comes from, as the user named them: their name, profile link, or urn:li:person:<id>. Default: the sender ads_create_campaign checked. Looked up in the senders of the ad account's message ads first, then its members."
+              "Who the message comes from, as the user named them: their name, profile link, or urn:li:person:<id>. Default: the sender named in ads_create_campaign. Looked up in the senders of the ad account's message ads first, then its members."
           },
           subject: {
             type: "string",
