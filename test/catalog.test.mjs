@@ -41,6 +41,7 @@ const EXPECTED_TOOL_NAMES = [
   "list_workspaces",
   "set_active_workspace",
   "ads_status",
+  "ads_results",
   "ads_sync_audience",
   "ads_create_campaign",
   "ads_add_ad",

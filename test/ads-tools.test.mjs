@@ -161,3 +161,28 @@ test("the ads tools are annotated as acting in the ad account", () => {
     assert.equal(byName[name].annotations.openWorldHint, true, name);
   }
 });
+
+test("ads_results reads /ads/results with the date range and campaign ids", async () => {
+  const { client, calls } = fakeLetterbox({
+    "GET /api/v2/ads/results": envelope({ campaigns: [], totals: null })
+  });
+  const text = await toolHandlers.ads_results(client, {
+    start_date: "2026-12-01",
+    end_date: "2026-12-15",
+    campaign_ids: ["1001", "1002"]
+  });
+  assert.deepEqual(JSON.parse(text), { campaigns: [], totals: null });
+  assert.deepEqual(queryOf(calls[0]), {
+    start_date: ["2026-12-01"],
+    end_date: ["2026-12-15"],
+    campaign_ids: ["1001,1002"]
+  });
+  await toolHandlers.ads_results(client, {});
+  assert.deepEqual(queryOf(calls[1]), {});
+  assert.equal(
+    toolSchemas.ads_results.safeParse({ start_date: "Dec 1" }).success,
+    false
+  );
+  const tool = tools.find((t) => t.name === "ads_results");
+  assert.equal(tool.annotations.readOnlyHint, true);
+});

@@ -125,6 +125,9 @@ import {
   adsStatusTool,
   handleAdsStatus,
   AdsStatusSchema,
+  adsResultsTool,
+  handleAdsResults,
+  AdsResultsSchema,
   adsSyncAudienceTool,
   handleAdsSyncAudience,
   AdsSyncAudienceSchema,
@@ -163,7 +166,8 @@ export const readOnlyToolNames = new Set<string>([
   "get_workflow_lead_execution",
   "get_public_profile",
   "list_workspaces",
-  "ads_status"
+  "ads_status",
+  "ads_results"
 ]);
 
 /**
@@ -195,6 +199,7 @@ const toolTitles: Record<string, string> = {
   list_workspaces: "List Workspaces",
   set_active_workspace: "Set Active Workspace",
   ads_status: "Ads Status",
+  ads_results: "Ads Results",
   ads_sync_audience: "Sync Ads Audience",
   ads_create_campaign: "Create Ads Campaign",
   ads_add_ad: "Add an Ad",
@@ -248,6 +253,7 @@ const idempotentWriteToolNames = new Set<string>([
 export const openWorldToolNames = new Set<string>([
   "get_public_profile",
   "ads_status",
+  "ads_results",
   "ads_sync_audience",
   "ads_create_campaign",
   "ads_add_ad",
@@ -327,6 +333,7 @@ const baseTools = [
   listWorkspacesTool,
   setActiveWorkspaceTool,
   adsStatusTool,
+  adsResultsTool,
   adsSyncAudienceTool,
   adsCreateCampaignTool,
   adsAddAdTool,
@@ -363,6 +370,7 @@ export const toolHandlers = {
   list_workspaces: handleListWorkspaces,
   set_active_workspace: handleSetActiveWorkspace,
   ads_status: handleAdsStatus,
+  ads_results: handleAdsResults,
   ads_sync_audience: handleAdsSyncAudience,
   ads_create_campaign: handleAdsCreateCampaign,
   ads_add_ad: handleAdsAddAd,
@@ -396,6 +404,7 @@ export const toolSchemas = {
   list_workspaces: ListWorkspacesSchema,
   set_active_workspace: SetActiveWorkspaceSchema,
   ads_status: AdsStatusSchema,
+  ads_results: AdsResultsSchema,
   ads_sync_audience: AdsSyncAudienceSchema,
   ads_create_campaign: AdsCreateCampaignSchema,
   ads_add_ad: AdsAddAdSchema,

@@ -272,6 +272,31 @@ export class LetterboxClient {
     return this.dataOf(envelope, "Ads status");
   }
 
+  /** GET /ads/results: performance of the Letterdrop Signals campaigns. */
+  async getAdsResults({
+    adAccountUrn,
+    startDate,
+    endDate,
+    campaignIds
+  }: {
+    adAccountUrn?: string;
+    startDate?: string;
+    endDate?: string;
+    campaignIds?: string[];
+  } = {}): Promise<Row> {
+    const params: [string, string][] = [];
+    if (adAccountUrn) params.push(["ad_account_urn", adAccountUrn]);
+    if (startDate) params.push(["start_date", startDate]);
+    if (endDate) params.push(["end_date", endDate]);
+    if (campaignIds?.length)
+      params.push(["campaign_ids", campaignIds.join(",")]);
+    const envelope = await this.getApiV2<ApiV2Envelope<Row>>(
+      "/ads/results",
+      params
+    );
+    return this.dataOf(envelope, "Ads results");
+  }
+
   /** One of the /ads writes; returns its data. */
   async writeAdsApiV2(
     method: "post" | "patch",

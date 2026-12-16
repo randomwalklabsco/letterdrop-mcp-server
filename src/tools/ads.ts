@@ -77,6 +77,62 @@ export const adsStatusTool = {
   }
 };
 
+// ── ads_results ────────────────────────────────────────────────────
+
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD")
+  .optional();
+
+export const AdsResultsSchema = z.object({
+  ad_account_urn: adAccountUrn,
+  start_date: isoDate,
+  end_date: isoDate,
+  campaign_ids: z.array(z.string().regex(/^\d+$/)).max(50).optional()
+});
+
+export async function handleAdsResults(
+  client: LetterboxClient,
+  args: z.infer<typeof AdsResultsSchema>
+): Promise<string> {
+  return json(
+    await client.getAdsResults({
+      adAccountUrn: args.ad_account_urn,
+      startDate: args.start_date,
+      endDate: args.end_date,
+      campaignIds: args.campaign_ids
+    })
+  );
+}
+
+export const adsResultsTool = {
+  name: "ads_results",
+  description:
+    "How the Letterdrop Signals campaigns are doing, from the ad platform's reporting: per campaign and in total, spend (in `currency`), impressions, clicks, CTR, cost per click and landing page clicks, and for message campaigns sends, opens, open rate, button clicks, leads, lead form opens and cost per lead. Default range: the last 30 days. Numbers settle over 24 hours. Lead contact details aren't included; they're in the ad platform's lead form results. Works on any connection with reporting access, including a Viewer role.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      ad_account_urn: AD_ACCOUNT_PROPERTY,
+      start_date: {
+        type: "string",
+        description:
+          "First day, YYYY-MM-DD (UTC). Default: 29 days before end_date."
+      },
+      end_date: {
+        type: "string",
+        description: "Last day, YYYY-MM-DD (UTC). Default: today."
+      },
+      campaign_ids: {
+        type: "array",
+        items: { type: "string" },
+        description:
+          "Campaign ids from ads_status. Default: every Letterdrop Signals campaign."
+      }
+    },
+    required: []
+  }
+};
+
 // ── ads_sync_audience ──────────────────────────────────────────────
 
 export const AdsSyncAudienceSchema = z.object({
