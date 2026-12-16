@@ -84,10 +84,37 @@ const WORKSPACES_SECTION = `## Workspaces
 - \`list_workspaces\` names the workspaces this sign-in can see and flags the active one. Every other tool reads the active workspace, so check it before reporting numbers to a user who has more than one.
 - \`set_active_workspace\` switches the active workspace to an id from \`list_workspaces\`, without signing in again. When the user asks about a different workspace, switch first and say which workspace the answer comes from, rather than reporting the wrong workspace's numbers. The switch lasts until the user switches again or signs in again.`;
 
+const SETUP_SECTION = `## Setting up a new workspace
+
+Use this when the user asks to set up Letterdrop, finish onboarding, or choose where leads go. Take one step at a time and ask the user for every answer: never guess a competitor, a destination, a webhook URL or a CRM field.
+
+1. \`get_setup_status\` first, and again after every change. Work the \`todo\` steps in order, one call at a time. It names the workspace (\`workspace_name\`, \`workspace_id\`): say which one you are setting up, and if the user has more than one, check \`list_workspaces\` first.
+2. A step with \`needs_person: true\` is a browser sign-in (the CRM, Slack, the ad platform) that only a person can do. Give the user the step's link (\`connect_url\`, or \`setup_url\` on some workspaces) and \`next_step\`, wait until they say it is done, then check the status again. Never ask for a password or a token.
+3. Buyer filters and the who-we-sell-to answer: draft them from the company's website and what the user tells you, show the draft, then save with \`update_knowledge_base_buyer_filters\` and \`update_knowledge_base_company_context\`.
+4. Competitors, the roles to track and where leads go: \`update_setup\`. Competitors are website domains, never the user's own company. Ask which roles to track: with none chosen, every standard role is tracked (account executives, sales engineers, sales leaders, customer success), so say so. For a webhook, tell the user the URL will receive three kinds of row once setup finishes (\`include: ["sample_lead"]\` shows each). For Slack, read the channels with \`get_setup_status\` (\`include: ["slack_channels"]\`) and let the user pick one. For a CRM, ask which record to write (contact or lead) and who should own it.
+5. When a CRM is linked, read \`include: ["crm_fields", "customer_field"]\`. Show the Letterdrop fields that do not exist yet, let the user choose which to create, and send exactly those names to \`create_crm_fields\`. Ask which company field marks a customer before \`set_customer_field\`. Both change how the CRM is used, so get a yes first.
+6. \`finish_setup\` without \`confirm\` returns the summary. Show it with the workspace's name, say what finishing does (monitoring turns on and invitations to the tracked people at competitors start on the professional network), and only after a yes call it with \`confirm: true\` and the summary's \`workspace_id\`. If it answers that the workspace changed, start again from the status.
+7. Check the lead format: \`get_setup_status\` with \`include: ["sample_lead"]\` shows exactly what a delivered lead looks like, and \`send_test_lead\` sends one sample to the destination. Compare what arrived with the sample. A webhook test never carries the workspace's key (\`placeholder_key: true\`), so an endpoint that checks the key refuses the test while real leads go through: say that, do not call the destination broken.
+8. End with a summary: what was set, what a person still has to do (with the links), and anything that was refused and why.
+
+If a tool answers that this sign-in cannot edit workspace settings, stop and ask the user to have a workspace admin run the setup. If the plan does not include a competitor or a CRM destination, say so and point the user at their Letterdrop contact instead of trying another way.`;
+
+// Sent at initialize after the four jobs, for clients that never open the
+// playbook: the setup status then leads the agent step by step.
+const SETUP_POINTER = `## Setting up a workspace
+
+When the user asks to set up Letterdrop or finish onboarding, call \`get_setup_status\` first and work its \`todo\` steps in order. It names the tool for each step you can do and gives the link for each step a person must do in the browser. Ask the user for every answer, including which CRM fields to create, and get an explicit yes before \`finish_setup\` with \`confirm: true\` (it also takes the \`workspace_id\` the user agreed to), \`create_crm_fields\`, \`set_customer_field\` or \`send_test_lead\`.`;
+
+/** The server's \`instructions\`: what the data is for, then how setup starts. */
+export const SERVER_INSTRUCTIONS = [WHAT_TO_DO_SECTION, SETUP_POINTER].join(
+  "\n\n"
+);
+
 /**
  * The playbook for this server: the competitor accounts tools, target
  * accounts, vendors in your category, the Knowledge Base, activity toward the
- * workspace's own team, workflows, and the workspace it is all read from.
+ * workspace's own team, workflows, workspace setup, and the workspace it is
+ * all read from.
  *
  * It names only tools this server registers — guidance that points a client at
  * a tool it was never offered is worse than none. A test enforces that.
@@ -97,7 +124,7 @@ export const LETTERDROP_ORCHESTRATION_PLAYBOOK = [
 
 Use this playbook when answering questions about which accounts are in a competitor's sales cycle, who at those accounts to reach, what changed, what Letterdrop is worth, and what the CRM says about them.
 
-This connector cannot contact anyone on the workspace's behalf and it cannot create or run outreach sequences. When a user asks for those, say so plainly and hand back the recommendation instead of attempting it. It can read how a workflow treated a person but cannot change a workflow. Its writes stay inside Letterdrop (an account's claim or dismissal, the target account list, the Knowledge Base, and which of the user's workspaces it reads), except the ads tools, which create draft campaigns in the workspace's own ad account.`,
+This connector cannot message the workspace's prospects and it cannot create or run outreach sequences. When a user asks for those, say so plainly and hand back the recommendation instead of attempting it. It can read how a workflow treated a person but cannot change a workflow. Its writes stay inside Letterdrop (an account's claim or dismissal, the target account list, the Knowledge Base, the setup answers, and which of the user's workspaces it reads), with two exceptions. The ads tools create draft campaigns in the workspace's own ad account. The setup tools can create Letterdrop's fields in the workspace's CRM, send one sample lead to the workspace's own Slack, CRM or webhook, and turn monitoring on, which starts invitations on the professional network to the tracked people at competitors exactly as finishing setup in the app does. Each of those needs the user's yes in this conversation first.`,
   WHAT_TO_DO_SECTION,
   `## Core rules
 
@@ -111,5 +138,6 @@ This connector cannot contact anyone on the workspace's behalf and it cannot cre
   BUYER_FILTERS_SECTION,
   TEAM_ACTIVITY_AND_WORKFLOWS_SECTION,
   ADS_SECTION,
+  SETUP_SECTION,
   WORKSPACES_SECTION
 ].join("\n\n");

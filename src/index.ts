@@ -18,10 +18,11 @@ import {
   LETTERDROP_ORCHESTRATION_PROMPT_NAME,
   LETTERDROP_ORCHESTRATION_RESOURCE_NAME,
   LETTERDROP_ORCHESTRATION_RESOURCE_URI,
-  WHAT_TO_DO_SECTION
+  SERVER_INSTRUCTIONS
 } from "./playbook.js";
 import { LetterboxClient } from "./client/letterbox-client.js";
 import { tools, toolHandlers, toolSchemas } from "./tools/index.js";
+import { rpcLogPayload } from "./rpc-log.js";
 import {
   MCP_SCOPE_WRITE,
   createScopeResolver,
@@ -221,7 +222,7 @@ function createServer(
         resources: {},
         tools: {}
       },
-      instructions: WHAT_TO_DO_SECTION
+      instructions: SERVER_INSTRUCTIONS
     }
   );
 
@@ -471,7 +472,7 @@ async function handleJsonRpcRequest(
   }
   console.log(
     "handleJsonRpcRequest",
-    JSON.stringify({ method, id, params }, null, 2)
+    JSON.stringify(rpcLogPayload({ method, id, params }), null, 2)
   );
   // Handle MCP protocol methods
   try {
@@ -491,7 +492,7 @@ async function handleJsonRpcRequest(
               name: SERVER_NAME,
               version: SERVER_VERSION
             },
-            instructions: WHAT_TO_DO_SECTION
+            instructions: SERVER_INSTRUCTIONS
           }
         };
       }

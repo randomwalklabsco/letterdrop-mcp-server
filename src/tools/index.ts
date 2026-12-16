@@ -138,6 +138,26 @@ import {
   handleAdsUpdateCampaign,
   AdsUpdateCampaignSchema
 } from "./ads.js";
+import {
+  getSetupStatusTool,
+  handleGetSetupStatus,
+  GetSetupStatusSchema,
+  updateSetupTool,
+  handleUpdateSetup,
+  UpdateSetupSchema,
+  createCrmFieldsTool,
+  handleCreateCrmFields,
+  CreateCrmFieldsSchema,
+  setCustomerFieldTool,
+  handleSetCustomerField,
+  SetCustomerFieldSchema,
+  finishSetupTool,
+  handleFinishSetup,
+  FinishSetupSchema,
+  sendTestLeadTool,
+  handleSendTestLead,
+  SendTestLeadSchema
+} from "./setup.js";
 
 /**
  * Tools that only read. Two things key off this set: the safety annotations
@@ -163,7 +183,8 @@ export const readOnlyToolNames = new Set<string>([
   "get_workflow_lead_execution",
   "get_public_profile",
   "list_workspaces",
-  "ads_status"
+  "ads_status",
+  "get_setup_status"
 ]);
 
 /**
@@ -198,7 +219,13 @@ const toolTitles: Record<string, string> = {
   ads_sync_audience: "Sync Ads Audience",
   ads_create_campaign: "Create Ads Campaign",
   ads_add_ad: "Add an Ad",
-  ads_update_campaign: "Update Ads Campaign"
+  ads_update_campaign: "Update Ads Campaign",
+  get_setup_status: "Get Setup Status",
+  update_setup: "Update Setup",
+  create_crm_fields: "Create CRM Fields",
+  set_customer_field: "Set Customer Field",
+  finish_setup: "Finish Setup",
+  send_test_lead: "Send a Test Lead"
 };
 
 /**
@@ -218,7 +245,13 @@ export const destructiveToolNames = new Set<string>([
   // whoever set it.
   "update_account",
   // Changes a live budget, or turns a campaign on (spends money) or off.
-  "ads_update_campaign"
+  "ads_update_campaign",
+  // Replaces the stored setup answers it is sent.
+  "update_setup",
+  // Replaces the rule for who counts as a customer.
+  "set_customer_field",
+  // Turns monitoring on, which cannot be undone from here.
+  "finish_setup"
 ]);
 
 /**
@@ -240,18 +273,31 @@ const idempotentWriteToolNames = new Set<string>([
   // A rerun leaves what exists alone; a repeated update sets the same budget
   // or status.
   "ads_sync_audience",
-  "ads_update_campaign"
+  "ads_update_campaign",
+  // The setup saves set a value, create_crm_fields skips a field that exists,
+  // and a second finish_setup changes nothing. send_test_lead is not listed:
+  // each call sends another sample.
+  "update_setup",
+  "set_customer_field",
+  "create_crm_fields",
+  "finish_setup"
 ]);
 
 // Tools whose results come from outside the caller's workspace (GET-11021),
-// or that act outside it (the customer's ad account).
+// or that act outside it (the customer's ad account). The setup tools listed
+// read or write the customer's own Slack, CRM or webhook, and finish_setup
+// starts invitations to people at competitors.
 export const openWorldToolNames = new Set<string>([
   "get_public_profile",
   "ads_status",
   "ads_sync_audience",
   "ads_create_campaign",
   "ads_add_ad",
-  "ads_update_campaign"
+  "ads_update_campaign",
+  "get_setup_status",
+  "create_crm_fields",
+  "finish_setup",
+  "send_test_lead"
 ]);
 
 export interface ToolAnnotations {
@@ -296,7 +342,8 @@ function withSafetyAnnotations<
       // Every other tool acts only on the caller's own Letterdrop workspace, a
       // bounded private domain. get_public_profile reads public data about
       // anyone, outside the workspace; the ads_* tools act in the
-      // customer's ad account.
+      // customer's ad account; some setup tools reach the customer's Slack,
+      // CRM or webhook.
       openWorldHint: openWorldToolNames.has(tool.name)
     }
   };
@@ -330,7 +377,13 @@ const baseTools = [
   adsSyncAudienceTool,
   adsCreateCampaignTool,
   adsAddAdTool,
-  adsUpdateCampaignTool
+  adsUpdateCampaignTool,
+  getSetupStatusTool,
+  updateSetupTool,
+  createCrmFieldsTool,
+  setCustomerFieldTool,
+  finishSetupTool,
+  sendTestLeadTool
 ];
 
 // Export all tool definitions
@@ -366,7 +419,13 @@ export const toolHandlers = {
   ads_sync_audience: handleAdsSyncAudience,
   ads_create_campaign: handleAdsCreateCampaign,
   ads_add_ad: handleAdsAddAd,
-  ads_update_campaign: handleAdsUpdateCampaign
+  ads_update_campaign: handleAdsUpdateCampaign,
+  get_setup_status: handleGetSetupStatus,
+  update_setup: handleUpdateSetup,
+  create_crm_fields: handleCreateCrmFields,
+  set_customer_field: handleSetCustomerField,
+  finish_setup: handleFinishSetup,
+  send_test_lead: handleSendTestLead
 };
 
 // Export all schemas
@@ -399,5 +458,11 @@ export const toolSchemas = {
   ads_sync_audience: AdsSyncAudienceSchema,
   ads_create_campaign: AdsCreateCampaignSchema,
   ads_add_ad: AdsAddAdSchema,
-  ads_update_campaign: AdsUpdateCampaignSchema
+  ads_update_campaign: AdsUpdateCampaignSchema,
+  get_setup_status: GetSetupStatusSchema,
+  update_setup: UpdateSetupSchema,
+  create_crm_fields: CreateCrmFieldsSchema,
+  set_customer_field: SetCustomerFieldSchema,
+  finish_setup: FinishSetupSchema,
+  send_test_lead: SendTestLeadSchema
 };
