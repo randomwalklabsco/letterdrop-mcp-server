@@ -318,11 +318,13 @@ export const adsAddAdTool = {
         properties: {
           intro_text: {
             type: "string",
-            description: "Text above the image, 600 characters at most"
+            description:
+              "Text above the image, 600 characters at most; past 150 it is cut off behind 'see more'"
           },
           headline: {
             type: "string",
-            description: "Headline under the image, 200 characters at most"
+            description:
+              "Headline under the image, 200 characters at most; past 70 it may be cut off"
           },
           image_url: {
             type: "string",
@@ -367,12 +369,12 @@ export const adsAddAdTool = {
           body: {
             type: "string",
             description:
-              "Plain text, 1500 characters at most; blank lines separate paragraphs"
+              "Plain text, about 8,000 characters at most (counted once formatted: each paragraph adds 7); blank lines separate paragraphs"
           },
           call_to_action: {
             type: "string",
             description:
-              "Button text that opens the form, 20 characters at most"
+              "Button text that opens the form, 20 characters at most (the ad platform's API limit)"
           },
           form_button: {
             type: "string",
@@ -394,7 +396,8 @@ export const adsAddAdTool = {
           },
           footer: {
             type: "string",
-            description: "Optional terms shown under the message"
+            description:
+              "Optional terms shown under the message, 20,000 characters at most"
           },
           form: {
             type: "object",
