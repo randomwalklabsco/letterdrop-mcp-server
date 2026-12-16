@@ -1,6 +1,25 @@
-# letterdrop-mcp-server
+# Letterdrop MCP server
 
-A [Model Context Protocol](https://modelcontextprotocol.io) server for Letterdrop **competitor signals**. It lets an AI assistant find the accounts that are in a competitor's sales cycle, decide who to reach today and why, see what changed, report what Letterdrop is worth, and keep the workspace's target accounts and Knowledge Base up to date.
+With Letterdrop, you can ask questions in natural language and get back structured data about the companies evaluating your competitors, the people involved, and what your CRM already says about them. Behind the scenes, your AI assistant calls the Letterdrop API on your behalf, scoped to the workspace you sign in to.
+
+Use it to:
+
+- Prioritize accounts: rank the companies to work this week by competitor signal and timing, with why now and who to contact.
+- Brief an account: signals, buying committee, outreach history and CRM deal state in one call.
+- Track changes: see which accounts moved since a date.
+- Report impact: deals, meetings, pipeline and win rate from competitor signals.
+- Build audiences: export an ad audience or contact list as a CSV link.
+- Manage targeting: target accounts, buyer filters and your company description.
+- See engagement with your own team's content, and how a lead moved through a workflow.
+
+Signals support prioritization; they don't guarantee a live deal or purchase.
+
+## Connect
+
+- **Server URL:** `https://mcp.letterdrop.com/mcp`
+- **Claude:** add Letterdrop from Claude's connector directory.
+- **ChatGPT:** add Letterdrop from the ChatGPT plugin directory.
+- Sign in with your Letterdrop account over OAuth and pick a workspace. There is no API key to paste.
 
 Every tool is a thin layer over the published [Letterdrop API v2](https://docs.letterdrop.com) (`/api/v2/*`): the server calls nothing else.
 
@@ -36,6 +55,14 @@ Every tool carries a `title` and the `readOnlyHint`, `destructiveHint`, `idempot
 
 The server also publishes one prompt and one resource (`letterdrop://guides/orchestration-playbook`) explaining how to use these tools together.
 
+## Data sources
+
+Account-level signals come from public business information such as RFPs and procurement documents, 10-Ks, job postings, DNS records, subprocessor lists, press releases, news, and public social posts indexed by search engines. Business contact details (work email, business or direct-dial phone) come from our licensed providers, Exa and Blitz. CRM data comes from the CRM you connect.
+
+## Privacy
+
+We return business contact details only, never home addresses or personal contact details. We rely on legitimate interests under GDPR Article 6(1)(f) for our market data and act as processor for your CRM data. Anyone can request access, correction, or deletion of their information, or object to its use, by emailing privacy@letterdrop.com. See https://letterdrop.com/privacy.
+
 ## Endpoints
 
 | Path                                                   | Purpose                                |
@@ -48,68 +75,6 @@ The server also publishes one prompt and one resource (`letterdrop://guides/orch
 | `GET /.well-known/openid-configuration`                | OpenID discovery                       |
 | `GET /.well-known/openai-apps-challenge`               | OpenAI Apps domain verification        |
 
-## Data, sources and opt-out
-
-### What it returns
-
-Business contact details, for people at the accounts in your workspace: name,
-job title, employer, company domain, public professional profile link, email
-(consumer mailboxes such as Gmail are filtered out) and phone number as provided
-by business-contact data providers (it may be a mobile number). The audience
-export does not offer contact lists for now. Locations are the company's
-headquarters city and country, never a person's own. It also returns your own
-CRM records and your teammates' names and work email addresses.
-
-`get_public_profile` also returns, for one profile URL the user supplies, that
-person's public professional profile (name, title, about, job history,
-education, skills, interests, projects, follower count, photo) and their public
-professional content from the last 90 days. It works for people outside the
-workspace too, and is read on request, one person at a time.
-
-It never returns dates of birth, home addresses or a person's location. It does not look up new contact
-details, contact anyone, or send email, messages or sequences.
-
-### Where the data comes from
-
-1. **Public business-context signals.** Public interactions on professional
-   social networks that are directed at a competitor's company or its
-   employees: a public reaction or comment on their post, a follow, or a
-   connection. Letterdrop records the signal type, the competitor, the date and
-   the person's public job title and employer — enough to tell that a company
-   may be evaluating a competitor. It does not read private messages, track
-   anyone off-platform or across the web, or collect anything outside a
-   professional context.
-2. **Public professional profiles and content.** For `get_public_profile`
-   only: what a person has made public on their professional profile, and
-   the content they published, shared or commented on publicly.
-3. **Your own CRM.** Accounts, contacts, deals and activity your workspace has
-   connected.
-4. **Business-contact data providers.** Business email and phone for a
-   contact, sourced from [DATA PROVIDERS].
-
-### Legal basis
-
-Letterdrop processes this business contact data on the basis of legitimate
-interest in business-to-business sales and marketing (GDPR Art. 6(1)(f) and
-its UK equivalent), limited to professional information and assessed against
-the interests of the people concerned. For data from your CRM, Letterdrop acts
-as your processor and you remain the controller.
-
-### Notice to the people in this data
-
-The people in this data are not Letterdrop users, so Letterdrop tells them
-directly: it publishes a notice for people whose data it processes (GDPR
-Art. 14) at [NOTICE URL]. The notice explains what is collected, from where,
-why, for how long, and how to object.
-
-### Opt out and removal
-
-Anyone can ask to be removed. Use [OPT-OUT FORM URL] or email
-[privacy@letterdrop.com]. Letterdrop deletes the person's data from every
-workspace within 30 days and adds them to a suppression list, so they are not
-collected again. Full details are in the
-[privacy policy](https://letterdrop.com/privacy).
-
 ## Authentication
 
 Clients authenticate with OAuth 2.1 (authorization code + PKCE S256, dynamic client registration). The authorization server is the Letterdrop API. This server forwards the bearer token to the API on every tool call. An unauthenticated `tools/call` gets a `401` with a `WWW-Authenticate` header that points at the protected-resource metadata. When the API refuses a token that was sent (expired or revoked), the tool result is an error whose `_meta["mcp/www_authenticate"]` carries the same challenge with `error="invalid_token"`, so the client can reconnect.
@@ -120,14 +85,6 @@ Scopes:
 - `mcp.write`: also allows the write tools (`update_account`, `add_target_accounts`, `remove_target_accounts`, `update_knowledge_base_buyer_filters`, `update_knowledge_base_company_context`, `set_active_workspace`)
 
 A read-only grant never sees the write tools in `tools/list`, and a call is refused if made anyway. The Letterdrop API also checks scope on every request, and that API check is the real authorization.
-
-## ChatGPT
-
-To connect Letterdrop as a ChatGPT app or connector:
-
-- **Server URL:** `https://mcp.letterdrop.com/mcp`
-- **Authentication:** OAuth. ChatGPT registers itself through dynamic client registration and signs the user in with the authorization-code flow and PKCE (S256); nothing needs to be pasted in.
-- **Domain verification:** set `OPENAI_APPS_CHALLENGE_TOKEN` (in Cloud Build, the `_OPENAI_APPS_CHALLENGE_TOKEN` substitution) to the token the OpenAI platform gives you. The server then answers `GET /.well-known/openai-apps-challenge` with it as plain text, and with `404` while it is unset.
 
 ## Configuration
 
@@ -170,6 +127,8 @@ npx @modelcontextprotocol/inspector
 ```bash
 gcloud builds submit --substitutions=_IMAGE_TAG=$(git rev-parse --short HEAD),_MCP_PUBLIC_URL=https://<public-host>,_OPENAI_APPS_CHALLENGE_TOKEN=<token>
 ```
+
+For OpenAI domain verification, set `_OPENAI_APPS_CHALLENGE_TOKEN` to the token the OpenAI platform gives you. The server then answers `GET /.well-known/openai-apps-challenge` with it as plain text, and with `404` while it is unset.
 
 ## License
 
