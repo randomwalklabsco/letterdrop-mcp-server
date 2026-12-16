@@ -111,13 +111,14 @@ test("ads_add_ad passes the sender as the user named them and surfaces sender_no
     (error) => error.status === 409 && error.code === "sender_not_approved"
   );
   assert.deepEqual(calls[0].body, { message });
+  // The sender ads_create_campaign checked is the default.
   const { sender, ...withoutSender } = message;
   assert.equal(
     toolSchemas.ads_add_ad.safeParse({
       campaign_id: "1",
       message: withoutSender
     }).success,
-    false
+    true
   );
 });
 
@@ -185,4 +186,34 @@ test("ads_results reads /ads/results with the date range and campaign ids", asyn
   );
   const tool = tools.find((t) => t.name === "ads_results");
   assert.equal(tool.annotations.readOnlyHint, true);
+});
+
+test("ads_create_campaign passes the sender; a message ad may leave it out", async () => {
+  const { client, calls } = fakeLetterbox({
+    "POST /api/v2/ads/campaigns": envelope({ campaign_id: "1001" })
+  });
+  await toolHandlers.ads_create_campaign(client, {
+    type: "message",
+    daily_budget: 10,
+    sender: "Jane Doe"
+  });
+  assert.deepEqual(calls[0].body, {
+    type: "message",
+    daily_budget: 10,
+    sender: "Jane Doe"
+  });
+  const parsed = toolSchemas.ads_add_ad.safeParse({
+    campaign_id: "1001",
+    message: {
+      subject: "s",
+      body: "b",
+      call_to_action: "c",
+      form: {
+        headline: "h",
+        privacy_policy_url: "https://example.com/privacy",
+        thank_you_url: "https://example.com"
+      }
+    }
+  });
+  assert.equal(parsed.success, true);
 });
