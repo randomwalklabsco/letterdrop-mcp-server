@@ -286,6 +286,28 @@ export class LetterboxClient {
     return this.dataOf(envelope, "Ads");
   }
 
+  // ── Workspace setup ───────────────────────────────────────────────────────
+
+  /** One of the /setup reads; returns its data. */
+  async getSetupApiV2(path: string, query: QueryPairs = []): Promise<Row> {
+    const envelope = await this.getApiV2<ApiV2Envelope<Row>>(path, query);
+    return this.dataOf(envelope, "Setup");
+  }
+
+  /** One of the /setup writes; returns its data. */
+  async writeSetupApiV2(
+    method: "post" | "put",
+    path: string,
+    body: Record<string, unknown>
+  ): Promise<Row> {
+    const envelope = await this.writeApiV2<ApiV2Envelope<Row>>(
+      method,
+      path,
+      body
+    );
+    return this.dataOf(envelope, "Setup");
+  }
+
   // ── Workspaces ────────────────────────────────────────────────────────────
 
   /** The workspaces this connector can see, the active one flagged. */

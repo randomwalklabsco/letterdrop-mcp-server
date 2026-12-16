@@ -44,7 +44,13 @@ const EXPECTED_TOOL_NAMES = [
   "ads_sync_audience",
   "ads_create_campaign",
   "ads_add_ad",
-  "ads_update_campaign"
+  "ads_update_campaign",
+  "get_setup_status",
+  "update_setup",
+  "create_crm_fields",
+  "set_customer_field",
+  "finish_setup",
+  "send_test_lead"
 ];
 
 const WRITE_TOOL_NAMES = [
@@ -57,7 +63,12 @@ const WRITE_TOOL_NAMES = [
   "ads_sync_audience",
   "ads_create_campaign",
   "ads_add_ad",
-  "ads_update_campaign"
+  "ads_update_campaign",
+  "update_setup",
+  "create_crm_fields",
+  "set_customer_field",
+  "finish_setup",
+  "send_test_lead"
 ];
 
 const DESTRUCTIVE_TOOL_NAMES = [
@@ -65,7 +76,19 @@ const DESTRUCTIVE_TOOL_NAMES = [
   "remove_target_accounts",
   "update_knowledge_base_buyer_filters",
   "update_knowledge_base_company_context",
-  "ads_update_campaign"
+  "ads_update_campaign",
+  "update_setup",
+  "set_customer_field",
+  "finish_setup"
+];
+
+// The setup tools that read or write the customer's own Slack, CRM or
+// webhook, or (finish_setup) start invitations to people at competitors.
+const OPEN_WORLD_SETUP_TOOL_NAMES = [
+  "get_setup_status",
+  "create_crm_fields",
+  "finish_setup",
+  "send_test_lead"
 ];
 
 const namesOf = (toolList) => toolList.map((tool) => tool.name);
@@ -119,11 +142,13 @@ test("every tool carries a title and all four hints as booleans", () => {
   }
 });
 
-test("only get_public_profile and the ads tools reach outside the caller's workspace", () => {
+test("only get_public_profile, the ads tools and four setup tools reach outside the caller's workspace", () => {
   for (const tool of tools) {
     assert.equal(
       tool.annotations.openWorldHint,
-      tool.name === "get_public_profile" || tool.name.startsWith("ads_"),
+      tool.name === "get_public_profile" ||
+        tool.name.startsWith("ads_") ||
+        OPEN_WORLD_SETUP_TOOL_NAMES.includes(tool.name),
       tool.name
     );
   }
@@ -135,7 +160,9 @@ const NON_IDEMPOTENT_TOOL_NAMES = [
   "update_account",
   // Each call creates another campaign or ad.
   "ads_create_campaign",
-  "ads_add_ad"
+  "ads_add_ad",
+  // Each call sends another sample lead.
+  "send_test_lead"
 ];
 
 test("every read is idempotent, and so is every write that repeats to no effect", () => {
@@ -180,7 +207,7 @@ test("every tool's input schema is a plain JSON Schema object", () => {
 test("the playbook names only tools this server registers", () => {
   const namedTools = new Set(
     LETTERDROP_ORCHESTRATION_PLAYBOOK.match(
-      /\b(?:get|list|update|set|create|add|remove|delete|send|estimate|activate|decide|find|prioritize|describe|export|whats)_[a-z_]+\b/g
+      /\b(?:get|list|update|set|create|add|remove|delete|send|estimate|activate|decide|find|finish|prioritize|describe|export|whats)_[a-z_]+\b/g
     ) || []
   );
   for (const toolName of namedTools) {

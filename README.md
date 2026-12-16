@@ -10,6 +10,7 @@ Use it to:
 - Report impact: deals, meetings, pipeline and win rate from competitor signals.
 - Build audiences: export an ad audience or contact list as a CSV link.
 - Manage targeting: target accounts, buyer filters and your company description.
+- Set up a new workspace: answer the setup questions in a conversation, pick where leads go, turn monitoring on and check that a lead arrives in the expected format.
 - See engagement with your own team's content, and how a lead moved through a workflow.
 
 Signals support prioritization; they don't guarantee a live deal or purchase.
@@ -51,7 +52,26 @@ Every tool is a thin layer over the published [Letterdrop API v2](https://docs.l
 | `list_workspaces`                       | read   | `GET /workspaces`                                                                                | The workspaces this sign-in can see, with the active one flagged.                                                       |
 | `set_active_workspace`                  | write  | `PUT /workspaces/active`                                                                         | Switches which workspace the other tools read, without signing in again.                                                |
 
-Every tool carries a `title` and the `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` annotations. `openWorldHint` is false on every tool but `get_public_profile`: the others act only on the caller's own Letterdrop workspace, while `get_public_profile` reads public data about a person the caller names. `update_account`, `remove_target_accounts` and the two Knowledge Base updates are marked destructive, because they remove or replace stored data (a claim can replace a teammate's claim).
+### Workspace setup
+
+These six tools are the app's setup wizard, over the API's `/api/v2/setup*` routes.
+
+| Tool                 | Access | API v2                                                                                                                          | What it does                                                                                                                                      |
+| -------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_setup_status`   | read   | `GET /setup-status`, and on request `/setup/slack-channels`, `/setup/crm-fields`, `/setup/customer-field`, `/setup/sample-lead` | Each setup step, done or to do, with the tool that does it or the link for a step a person must do in the browser. Says whether setup can finish. |
+| `update_setup`       | write  | `PUT /setup`                                                                                                                    | Saves setup answers: competitors, roles to track, and where leads go. Refused once monitoring is on.                                              |
+| `create_crm_fields`  | write  | `POST /setup/crm-fields`                                                                                                        | Creates the Letterdrop fields the user picked in the workspace's CRM. A field that exists is left as it is.                                       |
+| `set_customer_field` | write  | `PUT /setup/customer-field`                                                                                                     | Sets how a customer is told from a prospect: won deals, or a field on the company record.                                                         |
+| `finish_setup`       | write  | `POST /setup/finish`                                                                                                            | Turns monitoring on. Without `confirm: true` it is a dry run that returns the summary to show the user; with it, `workspace_id` is required.      |
+| `send_test_lead`     | write  | `POST /setup/test-lead`                                                                                                         | Sends one sample lead to the saved destination, so its format can be checked where it arrives.                                                    |
+
+Only a workspace member who can edit settings can change setup; the API checks that on every call. Signing in to Slack, the CRM or the ad platform stays in the browser: `get_setup_status` gives the user the link.
+
+`finish_setup` is the one setup tool with an effect outside the workspace's own systems. As in the app, turning monitoring on starts invitations on the professional network to the tracked people at competitors, from the seats linked to the workspace. It needs `confirm: true` and the `workspace_id` of the summary the user saw, so a sign-in that switched workspace in between turns nothing on. The playbook tells the assistant to send those only after the user said yes.
+
+The request log keeps a `webhook_url` argument by host only: the rest of a hook address is usually its secret.
+
+Every tool carries a `title` and the `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` annotations. `openWorldHint` is true on `get_public_profile`, which reads public data about a person the caller names, and on the tools that reach the workspace's own outside systems: the ads tools, and `get_setup_status`, `create_crm_fields`, `finish_setup` and `send_test_lead` (Slack, the CRM, a webhook). Every other tool acts only on the caller's own Letterdrop workspace. `update_account`, `remove_target_accounts`, the two Knowledge Base updates, `update_setup` and `set_customer_field` are marked destructive, because they remove or replace stored data (a claim can replace a teammate's claim). `finish_setup` is marked destructive too, so a client asks before it runs.
 
 The server also publishes one prompt and one resource (`letterdrop://guides/orchestration-playbook`) explaining how to use these tools together.
 
@@ -74,7 +94,8 @@ professional content from the last 90 days. It works for people outside the
 workspace too, and is read on request, one person at a time.
 
 It never returns dates of birth, home addresses or a person's location. It does not look up new contact
-details, contact anyone, or send email, messages or sequences.
+details, or send email, messages or sequences to your prospects. The one thing it can start is
+monitoring itself: see `finish_setup` under [Workspace setup](#workspace-setup).
 
 ### Where the data comes from
 
@@ -136,7 +157,7 @@ Clients authenticate with OAuth 2.1 (authorization code + PKCE S256, dynamic cli
 Scopes:
 
 - `mcp.read`: every read tool
-- `mcp.write`: also allows the write tools (`update_account`, `add_target_accounts`, `remove_target_accounts`, `update_knowledge_base_buyer_filters`, `update_knowledge_base_company_context`, `set_active_workspace`)
+- `mcp.write`: also allows the write tools (`update_account`, `add_target_accounts`, `remove_target_accounts`, `update_knowledge_base_buyer_filters`, `update_knowledge_base_company_context`, `set_active_workspace`, and the setup writes `update_setup`, `create_crm_fields`, `set_customer_field`, `finish_setup`, `send_test_lead`)
 
 A read-only grant never sees the write tools in `tools/list`, and a call is refused if made anyway. The Letterdrop API also checks scope on every request, and that API check is the real authorization.
 

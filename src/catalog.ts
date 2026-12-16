@@ -6,9 +6,12 @@
  * export, claim/dismiss), target accounts and their job changes, vendors in
  * your category, the Knowledge Base, activity toward the workspace's own
  * team, a workflow and one person's run through it, anyone's public profile
- * and recent content, and the workspace list and switch.
- * Nothing on it can contact anyone on a customer's behalf, or arm a sequence
- * that would.
+ * and recent content, the workspace list and switch, and workspace setup
+ * (the app's setup wizard, over the /api/v2/setup* routes).
+ * Nothing on it messages a customer's prospects or arms an outreach sequence.
+ * Finishing setup turns monitoring on, which, as in the app, starts
+ * invitations on the professional network to the tracked people at
+ * competitors; it needs confirm: true, sent only after the user said yes.
  */
 
 import { MCP_SCOPE_READ, MCP_SCOPE_WRITE } from "./scope.js";

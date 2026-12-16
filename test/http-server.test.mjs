@@ -11,6 +11,8 @@ import { after, before, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 
+import { SERVER_INSTRUCTIONS } from "../dist/playbook.js";
+
 const PUBLIC_ORIGIN = "https://mcp.example.com";
 const CHALLENGE_TOKEN = "challenge-token-123";
 
@@ -38,6 +40,10 @@ async function startMcpServer(env) {
     },
     stdio: ["ignore", "pipe", "pipe"]
   });
+  // Everything the server prints, for the test of what it logs.
+  const logs = [];
+  child.stdout.on("data", (chunk) => logs.push(String(chunk)));
+  child.stderr.on("data", (chunk) => logs.push(String(chunk)));
   await new Promise((resolve, reject) => {
     const timer = setTimeout(
       () => reject(new Error("server did not start")),
@@ -54,7 +60,7 @@ async function startMcpServer(env) {
       reject(new Error(`server exited with ${code}`));
     });
   });
-  return { child, baseUrl: `http://127.0.0.1:${port}` };
+  return { child, baseUrl: `http://127.0.0.1:${port}`, logs };
 }
 
 let refusingApi;
@@ -139,7 +145,7 @@ test("tools/list publishes every tool with its title and four hints", async () =
     method: "tools/list"
   });
   const { result } = await response.json();
-  assert.equal(result.tools.length, 28);
+  assert.equal(result.tools.length, 34);
   for (const tool of result.tools) {
     assert.ok(tool.title, tool.name);
     for (const hint of [
@@ -151,6 +157,39 @@ test("tools/list publishes every tool with its title and four hints", async () =
       assert.equal(typeof tool.annotations[hint], "boolean", tool.name);
     }
   }
+});
+
+test("initialize tells the client the four jobs and how setup starts", async () => {
+  const response = await rpc(withChallenge.baseUrl, "/mcp", {
+    jsonrpc: "2.0",
+    id: 5,
+    method: "initialize",
+    params: { protocolVersion: "2024-11-05", capabilities: {} }
+  });
+  const { result } = await response.json();
+  assert.equal(result.instructions, SERVER_INSTRUCTIONS);
+  assert.match(result.instructions, /get_setup_status/);
+});
+
+test("the request log keeps a webhook URL by host only", async () => {
+  const secretPath = "/hooks/catch/123456/s3cr3t-token";
+  await rpc(withChallenge.baseUrl, "/mcp", {
+    jsonrpc: "2.0",
+    id: 6,
+    method: "tools/call",
+    params: {
+      name: "update_setup",
+      arguments: {
+        lead_destination: "webhook",
+        webhook_url: `https://hooks.example.com${secretPath}?key=abc123`
+      }
+    }
+  });
+  const printed = withChallenge.logs.join("");
+  assert.match(printed, /"name": "update_setup"/);
+  assert.match(printed, /hooks\.example\.com \(not logged\)/);
+  assert.ok(!printed.includes("s3cr3t-token"), "the hook path was logged");
+  assert.ok(!printed.includes("abc123"), "the hook query was logged");
 });
 
 test("a tool call the API refuses as unauthorized asks the client to reconnect", async () => {
