@@ -142,6 +142,9 @@ import {
   getSetupStatusTool,
   handleGetSetupStatus,
   GetSetupStatusSchema,
+  createSignInLinkTool,
+  handleCreateSignInLink,
+  CreateSignInLinkSchema,
   updateSetupTool,
   handleUpdateSetup,
   UpdateSetupSchema,
@@ -221,6 +224,7 @@ const toolTitles: Record<string, string> = {
   ads_add_ad: "Add an Ad",
   ads_update_campaign: "Update Ads Campaign",
   get_setup_status: "Get Setup Status",
+  create_sign_in_link: "Create a Sign-in Link",
   update_setup: "Update Setup",
   create_crm_fields: "Create CRM Fields",
   set_customer_field: "Set Customer Field",
@@ -276,7 +280,9 @@ const idempotentWriteToolNames = new Set<string>([
   "ads_update_campaign",
   // The setup saves set a value, create_crm_fields skips a field that exists,
   // and a second finish_setup changes nothing. send_test_lead is not listed:
-  // each call sends another sample.
+  // each call sends another sample. create_sign_in_link stores nothing: a
+  // repeat only hands out another link.
+  "create_sign_in_link",
   "update_setup",
   "set_customer_field",
   "create_crm_fields",
@@ -379,6 +385,7 @@ const baseTools = [
   adsAddAdTool,
   adsUpdateCampaignTool,
   getSetupStatusTool,
+  createSignInLinkTool,
   updateSetupTool,
   createCrmFieldsTool,
   setCustomerFieldTool,
@@ -421,6 +428,7 @@ export const toolHandlers = {
   ads_add_ad: handleAdsAddAd,
   ads_update_campaign: handleAdsUpdateCampaign,
   get_setup_status: handleGetSetupStatus,
+  create_sign_in_link: handleCreateSignInLink,
   update_setup: handleUpdateSetup,
   create_crm_fields: handleCreateCrmFields,
   set_customer_field: handleSetCustomerField,
@@ -460,6 +468,7 @@ export const toolSchemas = {
   ads_add_ad: AdsAddAdSchema,
   ads_update_campaign: AdsUpdateCampaignSchema,
   get_setup_status: GetSetupStatusSchema,
+  create_sign_in_link: CreateSignInLinkSchema,
   update_setup: UpdateSetupSchema,
   create_crm_fields: CreateCrmFieldsSchema,
   set_customer_field: SetCustomerFieldSchema,

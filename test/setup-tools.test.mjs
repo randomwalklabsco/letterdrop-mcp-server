@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { SETUP_STEP_TOOLS } from "../dist/tools/setup.js";
+import { SETUP_SIGN_IN_STEPS, SETUP_STEP_TOOLS } from "../dist/tools/setup.js";
 import { toolHandlers, toolSchemas, tools } from "../dist/tools/index.js";
 import {
   LETTERDROP_ORCHESTRATION_PLAYBOOK,
@@ -85,6 +85,150 @@ test("get_setup_status names the tool for each step the agent can still do", asy
     "https://app.letterdrop.com/w1/settings/integrations"
   );
   assert.deepEqual(status.finish_blockers, ["competitors", "lead_destination"]);
+});
+
+test("get_setup_status names the sign-in link tool on the sign-ins it has a link for", async () => {
+  const { client } = fakeLetterbox({
+    "GET /api/v2/setup-status": envelope({
+      ...STATUS,
+      steps: [
+        ...STATUS.steps,
+        // The ad platform's sign-in has no direct link.
+        step("ads", "todo", true),
+        // Signed in already: nothing to hand out.
+        step("slack", "done", true)
+      ]
+    })
+  });
+  const status = JSON.parse(await toolHandlers.get_setup_status(client, {}));
+  assert.deepEqual(
+    status.steps.map((entry) => [
+      entry.step,
+      entry.status,
+      entry.sign_in_tool,
+      entry.sign_in_integrations
+    ]),
+    [
+      ["crm", "todo", "create_sign_in_link", ["hubspot", "salesforce"]],
+      ["buyer_filters", "done", undefined, undefined],
+      ["who_we_sell_to", "todo", undefined, undefined],
+      ["competitors", "todo", undefined, undefined],
+      ["lead_destination", "todo", undefined, undefined],
+      ["slack", "todo", "create_sign_in_link", ["slack"]],
+      ["monitoring", "todo", undefined, undefined],
+      ["ads", "todo", undefined, undefined],
+      ["slack", "done", undefined, undefined]
+    ]
+  );
+  // The step's own link stays: the sign-in link is an addition.
+  assert.equal(
+    status.steps[0].connect_url,
+    "https://app.letterdrop.com/w1/settings/integrations"
+  );
+});
+
+test("every sign-in the status offers is one create_sign_in_link accepts", () => {
+  assert.ok(tools.some((tool) => tool.name === "create_sign_in_link"));
+  const offered = Object.values(SETUP_SIGN_IN_STEPS).flat();
+  assert.deepEqual([...offered].sort(), ["hubspot", "salesforce", "slack"]);
+  for (const integration of offered) {
+    assert.ok(toolSchemas.create_sign_in_link.parse({ integration }));
+  }
+  assert.deepEqual(
+    [
+      ...tools.find((tool) => tool.name === "create_sign_in_link").inputSchema
+        .properties.integration.enum
+    ].sort(),
+    [...offered].sort()
+  );
+});
+
+test("create_sign_in_link asks the API for one sign-in link and passes the answer through", async () => {
+  const answer = {
+    integration: "salesforce",
+    sign_in_url: "https://login.salesforce.com/services/oauth2/authorize?x=1",
+    expires_in_minutes: 30,
+    letterdrop_login_required: false,
+    next_step: "Give the user this link."
+  };
+  const { client, calls } = fakeLetterbox({
+    "POST /api/v2/setup/sign-in-link": envelope(answer)
+  });
+  const link = JSON.parse(
+    await toolHandlers.create_sign_in_link(
+      client,
+      toolSchemas.create_sign_in_link.parse({
+        integration: "salesforce",
+        salesforce_sandbox: true
+      })
+    )
+  );
+  assert.deepEqual(link, answer);
+  assert.deepEqual(calls[0].body, {
+    integration: "salesforce",
+    salesforce_sandbox: true
+  });
+
+  await toolHandlers.create_sign_in_link(
+    client,
+    toolSchemas.create_sign_in_link.parse({ integration: "slack" })
+  );
+  // Nothing but the integration is sent: the workspace is the signed-in one.
+  assert.deepEqual(calls[1].body, { integration: "slack" });
+
+  for (const args of [
+    {},
+    { integration: "linkedin_ads" },
+    { integration: "slack", salesforce_sandbox: true },
+    { integration: "hubspot", salesforce_sandbox: false },
+    { integration: "salesforce", workspace_id: "w2" },
+    { integration: "salesforce", salesforce_sandbox: "yes" }
+  ]) {
+    assert.throws(
+      () => toolSchemas.create_sign_in_link.parse(args),
+      JSON.stringify(args)
+    );
+  }
+  assert.deepEqual(
+    tools.find((tool) => tool.name === "create_sign_in_link").inputSchema
+      .required,
+    ["integration"]
+  );
+});
+
+test("a sign-in link the API refuses says why, with the page to use instead", async () => {
+  const { client } = fakeLetterbox({
+    "POST /api/v2/setup/sign-in-link": apiError(
+      409,
+      "already_connected",
+      "HubSpot is already this workspace's CRM, so there is no sign-in to do. Changing it is done on the Integrations page: https://app.letterdrop.com/w1/settings/integrations"
+    )
+  });
+  await assert.rejects(
+    toolHandlers.create_sign_in_link(client, { integration: "salesforce" }),
+    /already this workspace's CRM.*settings\/integrations/
+  );
+});
+
+test("create_sign_in_link is a write that stores nothing and reaches no outside system", () => {
+  const { annotations } = tools.find(
+    (tool) => tool.name === "create_sign_in_link"
+  );
+  assert.deepEqual(
+    {
+      readOnlyHint: annotations.readOnlyHint,
+      destructiveHint: annotations.destructiveHint,
+      idempotentHint: annotations.idempotentHint,
+      openWorldHint: annotations.openWorldHint
+    },
+    {
+      // It hands out a credential, so a read-only grant never sees it.
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
+  );
 });
 
 test("a lead destination that waits on a CRM sign-in gets no tool", async () => {
@@ -463,6 +607,13 @@ test("the tools that reach outside Letterdrop say to ask the user first", () => 
   assert.match(descriptionOf("set_customer_field"), /confirm with the user/);
   assert.match(descriptionOf("send_test_lead"), /Tell the user before calling/);
   assert.match(descriptionOf("update_setup"), /do not guess/);
+  assert.match(descriptionOf("create_sign_in_link"), /do not guess/);
+  assert.match(descriptionOf("create_sign_in_link"), /nowhere else/);
+  assert.match(
+    descriptionOf("create_sign_in_link"),
+    /Never ask for a password or a token/
+  );
+  assert.match(descriptionOf("get_setup_status"), /sign_in_tool/);
 });
 
 test("clients are told how setup starts at initialize, after the four jobs", () => {
@@ -479,6 +630,7 @@ test("the playbook walks setup in order and no longer promises nothing leaves Le
   const order = [
     "get_setup_status",
     "needs_person: true",
+    "create_sign_in_link",
     "update_knowledge_base_buyer_filters",
     "update_setup",
     "create_crm_fields",

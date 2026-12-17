@@ -4,8 +4,9 @@
  * An agent answers the wizard for a new workspace: the competitors and roles
  * to track, where leads go, Letterdrop's CRM fields and the customer field.
  * It then turns monitoring on and checks that a lead arrives in the expected
- * format. Signing in to Slack, the CRM or the ad platform stays in the
- * browser: the status hands the user the link for each of those.
+ * format. Signing in to Slack, the CRM or the ad platform stays with the
+ * user in a browser: the status hands them the link for each of those, and
+ * create_sign_in_link gives the direct sign-in link for Slack and the CRM.
  *
  * The API enforces the rules whatever is sent: only a workspace member who
  * can edit settings may change setup, a webhook URL at a private address or a
@@ -42,16 +43,40 @@ export const SETUP_STEP_TOOLS: Record<string, string> = {
   monitoring: "finish_setup"
 };
 
-/** The setup status with the tool for each step the agent can still do. */
+const SIGN_IN_INTEGRATIONS = ["slack", "hubspot", "salesforce"] as const;
+type SignInIntegration = (typeof SIGN_IN_INTEGRATIONS)[number];
+
+/**
+ * The sign-ins a person does that create_sign_in_link has a direct link for,
+ * by setup step. The ad platform's sign-in is not one of them.
+ */
+export const SETUP_SIGN_IN_STEPS: Record<string, SignInIntegration[]> = {
+  crm: ["hubspot", "salesforce"],
+  slack: ["slack"]
+};
+
+/**
+ * The setup status with the tool for each step the agent can still do, and
+ * the sign-in link tool on each sign-in step that has one.
+ */
 function withStepTools(status: Row): Row {
   if (!Array.isArray(status?.steps)) return status;
   return {
     ...status,
     steps: status.steps.map((step: Row) => {
+      if (step?.status !== "todo") return step;
+      const signInIntegrations = SETUP_SIGN_IN_STEPS[step?.step];
+      if (step?.needs_person) {
+        return signInIntegrations
+          ? {
+              ...step,
+              sign_in_tool: "create_sign_in_link",
+              sign_in_integrations: signInIntegrations
+            }
+          : step;
+      }
       const tool = SETUP_STEP_TOOLS[step?.step];
-      return step?.status === "todo" && !step?.needs_person && tool
-        ? { ...step, tool }
-        : step;
+      return tool ? { ...step, tool } : step;
     })
   };
 }
@@ -118,7 +143,7 @@ export async function handleGetSetupStatus(
 export const getSetupStatusTool = {
   name: "get_setup_status",
   description:
-    "Where a workspace's Letterdrop setup stands. Call it first when the user asks to set up Letterdrop, and again after each change. `workspace_id` and `workspace_name` say which workspace this is: tell the user, and keep the id for finish_setup. `steps` lists crm, buyer_filters, who_we_sell_to, competitors, lead_destination, slack, monitoring (and ads where the ads pilot is on), each `done` or `todo`. A todo step with `needs_person: true` is a browser sign-in only a person can do: give the user the step's link (`connect_url`, or `setup_url` on some workspaces) and `next_step`, then check again. A todo step with `tool` is one you do with that tool, after asking the user for the answer. `saved` is what is stored so far (a webhook is shown by host only); `saved.tracks_all_standard_roles: true` means no roles were chosen, so every standard role is tracked: account executives, sales engineers, sales leaders and customer success. `ready_to_finish` says whether finish_setup would be accepted and `finish_blockers` what it still needs. `include` adds, in the same call: `slack_channels` (the public channels a lead can be sent to; narrow with `slack_channel_name_contains`), `crm_fields` (Letterdrop's CRM fields and which exist), `customer_field` (how a customer is told from a prospect) and `sample_lead` (the exact shape of a delivered lead; for a webhook its `other_feeds` lists the two other kinds of row the same URL receives). A part that cannot be read yet comes back as `unavailable` with the reason.",
+    "Where a workspace's Letterdrop setup stands. Call it first when the user asks to set up Letterdrop, and again after each change. `workspace_id` and `workspace_name` say which workspace this is: tell the user, and keep the id for finish_setup. `steps` lists crm, buyer_filters, who_we_sell_to, competitors, lead_destination, slack, monitoring (and ads where the ads pilot is on), each `done` or `todo`. A todo step with `needs_person: true` is a browser sign-in only a person can do: give the user the step's link (`connect_url`, or `setup_url` on some workspaces) and `next_step`, then check again. When that step also has `sign_in_tool`, that tool gives a direct sign-in link for one of its `sign_in_integrations`, which saves the user finding the button. A todo step with `tool` is one you do with that tool, after asking the user for the answer. `saved` is what is stored so far (a webhook is shown by host only); `saved.tracks_all_standard_roles: true` means no roles were chosen, so every standard role is tracked: account executives, sales engineers, sales leaders and customer success. `ready_to_finish` says whether finish_setup would be accepted and `finish_blockers` what it still needs. `include` adds, in the same call: `slack_channels` (the public channels a lead can be sent to; narrow with `slack_channel_name_contains`), `crm_fields` (Letterdrop's CRM fields and which exist), `customer_field` (how a customer is told from a prospect) and `sample_lead` (the exact shape of a delivered lead; for a webhook its `other_feeds` lists the two other kinds of row the same URL receives). A part that cannot be read yet comes back as `unavailable` with the reason.",
   inputSchema: {
     type: "object",
     properties: {
@@ -134,6 +159,57 @@ export const getSetupStatusTool = {
           "With include slack_channels: only channels whose name contains this text."
       }
     },
+    additionalProperties: false
+  }
+};
+
+// ── create_sign_in_link ────────────────────────────────────────────
+
+export const CreateSignInLinkSchema = z
+  .object({
+    integration: z.enum(SIGN_IN_INTEGRATIONS),
+    salesforce_sandbox: z.boolean().optional()
+  })
+  .strict()
+  .refine(
+    (value) =>
+      value.salesforce_sandbox === undefined ||
+      value.integration === "salesforce",
+    { message: "salesforce_sandbox only applies to integration salesforce." }
+  );
+
+export async function handleCreateSignInLink(
+  client: LetterboxClient,
+  args: z.infer<typeof CreateSignInLinkSchema>
+): Promise<string> {
+  return json(
+    await client.writeSetupApiV2(
+      "post",
+      "/setup/sign-in-link",
+      withoutUndefined(args)
+    )
+  );
+}
+
+export const createSignInLinkTool = {
+  name: "create_sign_in_link",
+  description:
+    "Get the link the user opens to sign in to Slack, HubSpot or Salesforce and attach it to the workspace. It is the link the Letterdrop app's own button opens, so the user approves in that system and lands back in Letterdrop. Use it for a todo `crm` or `slack` step in get_setup_status. Ask the user which CRM they use, and for Salesforce whether it is a sandbox, before asking for a CRM link: do not guess. Give `sign_in_url` to the user in this conversation and nowhere else: whoever opens it attaches their own account to this workspace. Never ask for a password or a token; the user signs in on that system's own page. `expires_in_minutes` says how long the link works (10 for Slack, 30 for Salesforce); after that, ask for a new one. `letterdrop_login_required: true` (HubSpot) means the user must already be signed in to Letterdrop in that browser, as someone who can manage the workspace's CRM, or the sign-in does not complete. When the user says they are done, call get_setup_status again: the step reads `done` once it worked. Refused when that integration is in place already (for a CRM link, when either CRM is): replacing one is done in Letterdrop on the Integrations page, and the refusal gives that page's address. If no link can be made, the refusal gives the same address to hand the user instead. Needs a workspace member who can edit settings and use that integration's page in the app.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      integration: {
+        type: "string",
+        enum: [...SIGN_IN_INTEGRATIONS],
+        description: "Which sign-in the link is for."
+      },
+      salesforce_sandbox: {
+        type: "boolean",
+        description:
+          "Only with integration salesforce: true when the user's Salesforce is a sandbox. Default: production."
+      }
+    },
+    required: ["integration"],
     additionalProperties: false
   }
 };
