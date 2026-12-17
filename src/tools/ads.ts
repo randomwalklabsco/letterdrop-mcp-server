@@ -12,6 +12,11 @@
 import { z } from "zod";
 import type { LetterboxClient } from "../client/letterbox-client.js";
 
+/** The message of whatever a client call threw. */
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error ?? "");
+}
+
 const adAccountUrn = z
   .string()
   .optional()
@@ -62,7 +67,7 @@ export async function handleAdsStatus(
 export const adsStatusTool = {
   name: "ads_status",
   description:
-    "Where the workspace's ads setup stands. Call it first. `ready_for_campaigns` says whether ads_create_campaign can run; when false, `blockers` say what's missing and `next_step` how to fix the first one. Returns the connection (`campaigns_allowed`: it can create campaigns; `image_ads_allowed`: it can post image ads as the company page, and `image_ads_note` says why not; when either is false, follow `next_step`), the ad accounts with the connected member's role, the Letterdrop audiences and the exclusion list in the ad account (`ad_segment_urn` empty means not uploaded yet; the ad platform takes up to 48 hours to match; `can_target` and `targeting_note` say whether a campaign can target each audience now), the campaigns in the Letterdrop Signals campaign group, `lead_form_links` (lead form links saved from the last message ad and ones on the ad account's existing lead forms, to suggest; always confirm them with the user), and, with `include_senders: true`, `message_senders`: `known_senders` (senders of the ad account's existing message ads, so approved) and `account_members` (people who manage the ad account; not necessarily approved senders). The ad platform has no list of approved senders.",
+    "Where the workspace's ads setup stands. Call it first. `ready_for_campaigns` says whether ads_create_campaign can run; when false, `blockers` say what's missing and `next_step` how to fix the first one. Returns the connection (`campaigns_allowed`: it can create campaigns; `image_ads_allowed`: it can post image ads as the company page, and `image_ads_note` says why not. When `campaigns_allowed` is false, give the user `next_step` (reconnect). When only `image_ads_allowed` is false and the user wants an image ad, give them `image_ads_note`: `next_step` then covers campaigns, not image ads), the ad accounts with the connected member's role, the Letterdrop audiences and the exclusion list in the ad account (`ad_segment_urn` empty means not uploaded yet; the ad platform takes up to 48 hours to match; `can_target` and `targeting_note` say whether a campaign can target each audience now), the campaigns in the Letterdrop Signals campaign group, `lead_form_links` (lead form links saved from the last message ad and ones on the ad account's existing lead forms, to suggest; always confirm them with the user), and, with `include_senders: true`, `message_senders`: `known_senders` (senders of the ad account's existing message ads, so approved) and `account_members` (people who manage the ad account; not necessarily approved senders). The ad platform has no list of approved senders.",
   inputSchema: {
     type: "object",
     properties: {
@@ -95,14 +100,24 @@ export async function handleAdsResults(
   client: LetterboxClient,
   args: z.infer<typeof AdsResultsSchema>
 ): Promise<string> {
-  return json(
-    await client.getAdsResults({
-      adAccountUrn: args.ad_account_urn,
-      startDate: args.start_date,
-      endDate: args.end_date,
-      campaignIds: args.campaign_ids
-    })
-  );
+  try {
+    return json(
+      await client.getAdsResults({
+        adAccountUrn: args.ad_account_urn,
+        startDate: args.start_date,
+        endDate: args.end_date,
+        campaignIds: args.campaign_ids
+      })
+    );
+  } catch (error) {
+    // An older Letterdrop API has no results route.
+    if (/No route GET \S*\/ads\/results/.test(errorMessage(error))) {
+      throw new Error(
+        "Campaign results aren't available from this Letterdrop version yet. Ask the user to check them in the ad platform's campaign manager for now."
+      );
+    }
+    throw error;
+  }
 }
 
 export const adsResultsTool = {
@@ -190,13 +205,33 @@ export async function handleAdsCreateCampaign(
   client: LetterboxClient,
   args: z.infer<typeof AdsCreateCampaignSchema>
 ): Promise<string> {
-  return json(
-    await client.writeAdsApiV2(
+  const body = withoutUndefined({ ...args });
+  try {
+    return json(await client.writeAdsApiV2("post", "/ads/campaigns", body));
+  } catch (error) {
+    // An older Letterdrop API doesn't take sender here: make the campaign
+    // without it; ads_add_ad checks the sender instead.
+    if (
+      !args.sender ||
+      !/unrecognized parameter\(s\):[^;]*\bsender\b/.test(errorMessage(error))
+    ) {
+      throw error;
+    }
+    const { sender: _sender, ...withoutSender } = body;
+    const created = await client.writeAdsApiV2(
       "post",
       "/ads/campaigns",
-      withoutUndefined({ ...args })
-    )
-  );
+      withoutSender
+    );
+    return json({
+      ...created,
+      sender: {
+        name: args.sender,
+        approved: null,
+        note: "Not checked: this Letterdrop version checks the sender when the ad is added. Pass the same sender as message.sender to ads_add_ad."
+      }
+    });
+  }
 }
 
 export const adsCreateCampaignTool = {
@@ -291,13 +326,27 @@ export async function handleAdsAddAd(
   args: z.infer<typeof AdsAddAdSchema>
 ): Promise<string> {
   const { campaign_id: campaignId, ...body } = args;
-  return json(
-    await client.writeAdsApiV2(
-      "post",
-      `/ads/campaigns/${encodeURIComponent(campaignId)}/ads`,
-      withoutUndefined(body)
-    )
-  );
+  try {
+    return json(
+      await client.writeAdsApiV2(
+        "post",
+        `/ads/campaigns/${encodeURIComponent(campaignId)}/ads`,
+        withoutUndefined(body)
+      )
+    );
+  } catch (error) {
+    // An older Letterdrop API needs message.sender on every message ad.
+    if (
+      args.message &&
+      !args.message.sender &&
+      /\bmessage\.sender:/.test(errorMessage(error))
+    ) {
+      throw new Error(
+        "Pass message.sender: who the message comes from, as the user named them. Ask the user. (This Letterdrop version needs it on every message ad.)"
+      );
+    }
+    throw error;
+  }
 }
 
 export const adsAddAdTool = {

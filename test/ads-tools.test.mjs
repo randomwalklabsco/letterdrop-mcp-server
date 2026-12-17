@@ -217,3 +217,67 @@ test("ads_create_campaign passes the sender; a message ad may leave it out", asy
   });
   assert.equal(parsed.success, true);
 });
+
+test("against an older Letterdrop API: sender is dropped, message.sender asked for, results explained", async () => {
+  const writes = [];
+  const older = {
+    writeAdsApiV2: async (method, path, body) => {
+      writes.push([path, body]);
+      if (path === "/ads/campaigns" && "sender" in body) {
+        throw new Error("unrecognized parameter(s): sender");
+      }
+      if (path.endsWith("/ads") && body.message && !body.message.sender) {
+        throw new Error("message.sender: Required");
+      }
+      return { campaign_id: "77" };
+    },
+    getAdsResults: async () => {
+      throw new Error("No route GET /ads/results");
+    }
+  };
+  const created = JSON.parse(
+    await toolHandlers.ads_create_campaign(older, {
+      type: "message",
+      daily_budget: 10,
+      sender: "Jane Doe"
+    })
+  );
+  assert.equal(created.campaign_id, "77");
+  assert.equal(created.sender.approved, null);
+  assert.deepEqual(writes[1], [
+    "/ads/campaigns",
+    { type: "message", daily_budget: 10 }
+  ]);
+  await assert.rejects(
+    toolHandlers.ads_add_ad(older, {
+      campaign_id: "77",
+      message: {
+        subject: "s",
+        body: "b",
+        call_to_action: "c",
+        form: {
+          headline: "h",
+          privacy_policy_url: "https://example.com/privacy",
+          thank_you_url: "https://example.com"
+        }
+      }
+    }),
+    /Pass message\.sender/
+  );
+  await assert.rejects(
+    toolHandlers.ads_results(older, {}),
+    /aren't available from this Letterdrop version/
+  );
+  // Other refusals pass through unchanged.
+  await assert.rejects(
+    toolHandlers.ads_create_campaign(
+      {
+        writeAdsApiV2: async () => {
+          throw new Error("daily_budget: too small");
+        }
+      },
+      { type: "message", daily_budget: 1, sender: "Jane Doe" }
+    ),
+    /daily_budget: too small/
+  );
+});
