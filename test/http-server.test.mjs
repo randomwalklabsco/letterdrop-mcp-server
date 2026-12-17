@@ -168,9 +168,9 @@ test("a tool call the API refuses as unauthorized asks the client to reconnect",
     const { result, error } = await response.json();
     assert.equal(error, undefined);
     assert.equal(result.isError, true);
-    assert.match(result.content[0].text, /reconnect Letterdrop/i);
+    assert.match(result.content[0].text, /sign in to Letterdrop again/i);
     assert.deepEqual(result._meta["mcp/www_authenticate"], [
-      `Bearer resource_metadata="${PUBLIC_ORIGIN}/.well-known/oauth-protected-resource${resourcePath}", error="invalid_token", error_description="The access token expired or was revoked. Reconnect Letterdrop."`
+      `Bearer resource_metadata="${PUBLIC_ORIGIN}/.well-known/oauth-protected-resource${resourcePath}", error="invalid_token", error_description="The access token expired or was revoked. Sign in to Letterdrop again."`
     ]);
   }
 });
@@ -224,7 +224,7 @@ test("the SSE transport lists the same catalog and calls tools the same way", as
     });
     assert.equal(result.isError, true);
     assert.deepEqual(result._meta["mcp/www_authenticate"], [
-      `Bearer resource_metadata="${PUBLIC_ORIGIN}/.well-known/oauth-protected-resource/mcp", error="invalid_token", error_description="The access token expired or was revoked. Reconnect Letterdrop."`
+      `Bearer resource_metadata="${PUBLIC_ORIGIN}/.well-known/oauth-protected-resource/mcp", error="invalid_token", error_description="The access token expired or was revoked. Sign in to Letterdrop again."`
     ]);
   } finally {
     await client.close();

@@ -1,6 +1,25 @@
-# letterdrop-mcp-server
+# Letterdrop MCP server
 
-A [Model Context Protocol](https://modelcontextprotocol.io) server for Letterdrop **competitor signals**. It lets an AI assistant find the accounts that are in a competitor's sales cycle, decide who to reach today and why, see what changed, report what Letterdrop is worth, and keep the workspace's target accounts and Knowledge Base up to date.
+With Letterdrop, you can ask questions in natural language and get back structured data about the companies evaluating your competitors, the people involved, and what your CRM already says about them. Behind the scenes, your AI assistant calls the Letterdrop API on your behalf, scoped to the workspace you sign in to.
+
+Use it to:
+
+- Prioritize accounts: rank the companies to work this week by competitor signal and timing, with why now and who to contact.
+- Brief an account: signals, buying committee, outreach history and CRM deal state in one call.
+- Track changes: see which accounts moved since a date.
+- Report impact: deals, meetings, pipeline and win rate from competitor signals.
+- Build audiences: export an ad audience or contact list as a CSV link.
+- Manage targeting: target accounts, buyer filters and your company description.
+- See engagement with your own team's content, and how a lead moved through a workflow.
+
+Signals support prioritization; they don't guarantee a live deal or purchase.
+
+## Connect
+
+- **Server URL:** `https://mcp.letterdrop.com/mcp`
+- **Claude:** add Letterdrop from Claude's connector directory.
+- **ChatGPT:** add Letterdrop from the ChatGPT plugin directory.
+- Sign in with your Letterdrop account over OAuth and pick a workspace. There is no API key to paste.
 
 Every tool is a thin layer over the published [Letterdrop API v2](https://docs.letterdrop.com) (`/api/v2/*`): the server calls nothing else.
 
@@ -29,24 +48,12 @@ Every tool is a thin layer over the published [Letterdrop API v2](https://docs.l
 | `get_workflow`                          | read   | `GET /workflows/{id}`                                                                            | One workflow's steps in order (source, filters, actions), without their settings.                                       |
 | `get_workflow_lead_execution`           | read   | `GET /workflows/{id}/runs/lookup`                                                                | How one person moved through a workflow: each step's status and the reason it passed, failed or was skipped.            |
 | `get_public_profile`                    | read   | `GET /public-profiles/lookup`                                                                    | Anyone's public profile from their profile URL, and their content from the last 90 days.                                |
-| `list_workspaces`                       | read   | `GET /workspaces`                                                                                | The workspaces this connection can see, with the active one flagged.                                                    |
-| `set_active_workspace`                  | write  | `PUT /workspaces/active`                                                                         | Switches which workspace the other tools read, without reconnecting.                                                    |
+| `list_workspaces`                       | read   | `GET /workspaces`                                                                                | The workspaces this sign-in can see, with the active one flagged.                                                       |
+| `set_active_workspace`                  | write  | `PUT /workspaces/active`                                                                         | Switches which workspace the other tools read, without signing in again.                                                |
 
 Every tool carries a `title` and the `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` annotations. `openWorldHint` is false on every tool but `get_public_profile`: the others act only on the caller's own Letterdrop workspace, while `get_public_profile` reads public data about a person the caller names. `update_account`, `remove_target_accounts` and the two Knowledge Base updates are marked destructive, because they remove or replace stored data (a claim can replace a teammate's claim).
 
 The server also publishes one prompt and one resource (`letterdrop://guides/orchestration-playbook`) explaining how to use these tools together.
-
-## Endpoints
-
-| Path                                                   | Purpose                                |
-| ------------------------------------------------------ | -------------------------------------- |
-| `POST /mcp`, `POST /`                                  | Streamable HTTP transport (JSON-RPC)   |
-| `GET /mcp` + `POST /messages`                          | SSE transport                          |
-| `GET /health`                                          | Health check                           |
-| `GET /.well-known/oauth-protected-resource`, `.../mcp` | RFC 9728 protected-resource metadata   |
-| `GET /.well-known/oauth-authorization-server`          | RFC 8414 authorization-server metadata |
-| `GET /.well-known/openid-configuration`                | OpenID discovery                       |
-| `GET /.well-known/openai-apps-challenge`               | OpenAI Apps domain verification        |
 
 ## Data, sources and opt-out
 
@@ -62,7 +69,7 @@ CRM records and your teammates' names and work email addresses.
 
 `get_public_profile` also returns, for one profile URL the user supplies, that
 person's public professional profile (name, title, about, job history,
-education, skills, interests, projects, follower count, photo) and their public
+education, skills, interests, projects, audience size, photo) and their public
 professional content from the last 90 days. It works for people outside the
 workspace too, and is read on request, one person at a time.
 
@@ -110,6 +117,18 @@ workspace within 30 days and adds them to a suppression list, so they are not
 collected again. Full details are in the
 [privacy policy](https://letterdrop.com/privacy).
 
+## Endpoints
+
+| Path                                                   | Purpose                                |
+| ------------------------------------------------------ | -------------------------------------- |
+| `POST /mcp`, `POST /`                                  | Streamable HTTP transport (JSON-RPC)   |
+| `GET /mcp` + `POST /messages`                          | SSE transport                          |
+| `GET /health`                                          | Health check                           |
+| `GET /.well-known/oauth-protected-resource`, `.../mcp` | RFC 9728 protected-resource metadata   |
+| `GET /.well-known/oauth-authorization-server`          | RFC 8414 authorization-server metadata |
+| `GET /.well-known/openid-configuration`                | OpenID discovery                       |
+| `GET /.well-known/openai-apps-challenge`               | OpenAI Apps domain verification        |
+
 ## Authentication
 
 Clients authenticate with OAuth 2.1 (authorization code + PKCE S256, dynamic client registration). The authorization server is the Letterdrop API. This server forwards the bearer token to the API on every tool call. An unauthenticated `tools/call` gets a `401` with a `WWW-Authenticate` header that points at the protected-resource metadata. When the API refuses a token that was sent (expired or revoked), the tool result is an error whose `_meta["mcp/www_authenticate"]` carries the same challenge with `error="invalid_token"`, so the client can reconnect.
@@ -120,14 +139,6 @@ Scopes:
 - `mcp.write`: also allows the write tools (`update_account`, `add_target_accounts`, `remove_target_accounts`, `update_knowledge_base_buyer_filters`, `update_knowledge_base_company_context`, `set_active_workspace`)
 
 A read-only grant never sees the write tools in `tools/list`, and a call is refused if made anyway. The Letterdrop API also checks scope on every request, and that API check is the real authorization.
-
-## ChatGPT
-
-To connect Letterdrop as a ChatGPT app or connector:
-
-- **Server URL:** `https://mcp.letterdrop.com/mcp`
-- **Authentication:** OAuth. ChatGPT registers itself through dynamic client registration and signs the user in with the authorization-code flow and PKCE (S256); nothing needs to be pasted in.
-- **Domain verification:** set `OPENAI_APPS_CHALLENGE_TOKEN` (in Cloud Build, the `_OPENAI_APPS_CHALLENGE_TOKEN` substitution) to the token the OpenAI platform gives you. The server then answers `GET /.well-known/openai-apps-challenge` with it as plain text, and with `404` while it is unset.
 
 ## Configuration
 
@@ -170,6 +181,8 @@ npx @modelcontextprotocol/inspector
 ```bash
 gcloud builds submit --substitutions=_IMAGE_TAG=$(git rev-parse --short HEAD),_MCP_PUBLIC_URL=https://<public-host>,_OPENAI_APPS_CHALLENGE_TOKEN=<token>
 ```
+
+For OpenAI domain verification, set `_OPENAI_APPS_CHALLENGE_TOKEN` to the token the OpenAI platform gives you. The server then answers `GET /.well-known/openai-apps-challenge` with it as plain text, and with `404` while it is unset.
 
 ## License
 

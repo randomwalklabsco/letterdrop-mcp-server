@@ -20,7 +20,7 @@ export async function handleListWorkspaces(
     const workspaces = await client.listWorkspaces();
 
     if (!workspaces?.length) {
-      return "No workspaces are available for this connection.";
+      return "No workspaces are available for this sign-in.";
     }
 
     const lines = workspaces.map((workspace, index) => {

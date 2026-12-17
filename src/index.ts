@@ -271,7 +271,7 @@ function createServer(
         new Error(
           isToolAllowedForScope(toolName, scope)
             ? `Tool not found: ${toolName}`
-            : `This connection was granted ${scope} access. The tool "${toolName}" requires the ${MCP_SCOPE_WRITE} scope. Reconnect and grant write access to use it.`
+            : `This sign-in was granted ${scope} access. The tool "${toolName}" requires the ${MCP_SCOPE_WRITE} scope. Sign in again and grant write access to use it.`
         ),
         resourceMetadataUrl
       );
@@ -636,7 +636,7 @@ async function handleJsonRpcRequest(
             id,
             error: {
               code: -32001,
-              message: `This connection was granted ${callScope} access. The tool "${name}" requires the ${MCP_SCOPE_WRITE} scope. Reconnect and grant write access to use it.`
+              message: `This sign-in was granted ${callScope} access. The tool "${name}" requires the ${MCP_SCOPE_WRITE} scope. Sign in again and grant write access to use it.`
             }
           };
         }

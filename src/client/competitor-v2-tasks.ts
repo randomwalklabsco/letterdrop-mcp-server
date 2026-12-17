@@ -514,7 +514,9 @@ const SIGNAL_VERBS: Record<string, string> = {
   Like: "Reacted to",
   Comment: "Commented on",
   Follow: "Followed",
-  Connection: "Joined the network of"
+  Connection: "Joined the network of",
+  // The neutral label API v2 can send in place of the four above.
+  Activity: "Showed activity toward"
 };
 
 /** What one signal contact did, in a line. Empty for a committee member. */
