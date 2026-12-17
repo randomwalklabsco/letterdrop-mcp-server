@@ -96,7 +96,7 @@ test("against an older Letterdrop API, conversation ads are explained", async ()
     writeAdsApiV2: async (method, path) => {
       if (path === "/ads/campaigns") {
         throw new Error(
-          "type: Invalid enum value. Expected 'display' | 'message', received 'conversation'"
+          'type: Invalid option: expected one of "display"|"message"'
         );
       }
       throw new Error("unrecognized parameter(s): conversation");

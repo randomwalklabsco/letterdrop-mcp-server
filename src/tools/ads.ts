@@ -215,7 +215,7 @@ export async function handleAdsCreateCampaign(
   } catch (error) {
     if (
       args.type === "conversation" &&
-      /'display' \| 'message'|unrecognized parameter\(s\):[^;]*\bgoal\b/.test(
+      /["']display["'] ?\| ?["']message["'](?! ?\| ?["']conversation)|unrecognized parameter\(s\):[^;]*\bgoal\b/.test(
         errorMessage(error)
       )
     ) {
