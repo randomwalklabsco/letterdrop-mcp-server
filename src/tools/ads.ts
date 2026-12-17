@@ -12,6 +12,11 @@
 import { z } from "zod";
 import type { LetterboxClient } from "../client/letterbox-client.js";
 
+/** The message of whatever a client call threw. */
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error ?? "");
+}
+
 const adAccountUrn = z
   .string()
   .optional()
@@ -62,7 +67,7 @@ export async function handleAdsStatus(
 export const adsStatusTool = {
   name: "ads_status",
   description:
-    "Where the workspace's ads setup stands. Call it first. Returns the ads setup (`campaigns_allowed`: it can create campaigns; `image_ads_allowed`: it can run image ads as the company page; when false, use `next_step`), the ad accounts with the linked member's role, the Letterdrop audiences and the exclusion list in the ad account (`ad_segment_urn` empty means not uploaded yet; the ad platform takes up to 48 hours to match), the campaigns in the Letterdrop Signals campaign group, and, with `include_senders: true`, `message_senders`: `known_senders` (senders of the ad account's existing message ads, so approved) and `account_members` (people who manage the ad account; not necessarily approved senders). The ad platform has no list of approved senders.",
+    "Where the workspace's ads setup stands. Call it first. `ready_for_campaigns` says whether ads_create_campaign can run; when false, `blockers` say what's missing and `next_step` how to fix the first one. Returns the ads setup (`campaigns_allowed`: it can create campaigns; `image_ads_allowed`: it can run image ads as the company page, and `image_ads_note` says why not. When `campaigns_allowed` is false, give the user `next_step` (re-link). When only `image_ads_allowed` is false and the user wants an image ad, give them `image_ads_note`: `next_step` then covers campaigns, not image ads), the ad accounts with the linked member's role, the Letterdrop audiences and the exclusion list in the ad account (`ad_segment_urn` empty means not uploaded yet; the ad platform takes up to 48 hours to match; `can_target` and `targeting_note` say whether a campaign can target each audience now), the campaigns in the Letterdrop Signals campaign group, `lead_form_links` (lead form links saved from the last message ad and ones on the ad account's existing lead forms, to suggest; always confirm them with the user), and, with `include_senders: true`, `message_senders`: `known_senders` (senders of the ad account's existing message ads, so approved) and `account_members` (people who manage the ad account; not necessarily approved senders). The ad platform has no list of approved senders.",
   inputSchema: {
     type: "object",
     properties: {
@@ -71,6 +76,72 @@ export const adsStatusTool = {
         type: "boolean",
         description:
           "true also lists who can send message ads. Slower; ads_add_ad looks the sender up itself, so use it only when the user wants to see the choices."
+      }
+    },
+    required: []
+  }
+};
+
+// ── ads_results ────────────────────────────────────────────────────
+
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD")
+  .optional();
+
+export const AdsResultsSchema = z.object({
+  ad_account_urn: adAccountUrn,
+  start_date: isoDate,
+  end_date: isoDate,
+  campaign_ids: z.array(z.string().regex(/^\d+$/)).max(50).optional()
+});
+
+export async function handleAdsResults(
+  client: LetterboxClient,
+  args: z.infer<typeof AdsResultsSchema>
+): Promise<string> {
+  try {
+    return json(
+      await client.getAdsResults({
+        adAccountUrn: args.ad_account_urn,
+        startDate: args.start_date,
+        endDate: args.end_date,
+        campaignIds: args.campaign_ids
+      })
+    );
+  } catch (error) {
+    // An older Letterdrop API has no results route.
+    if (/No route GET \S*\/ads\/results/.test(errorMessage(error))) {
+      throw new Error(
+        "Campaign results aren't available from this Letterdrop version yet. Ask the user to check them in the ad platform's campaign manager for now."
+      );
+    }
+    throw error;
+  }
+}
+
+export const adsResultsTool = {
+  name: "ads_results",
+  description:
+    "How the Letterdrop Signals campaigns are doing, from the ad platform's reporting: per campaign and in total, spend (in `currency`), impressions, clicks, CTR, cost per click and landing page clicks, and for message campaigns sends, opens, open rate, button clicks, leads, lead form opens and cost per lead. Default range: the last 30 days. Numbers settle over 24 hours. Lead contact details aren't included; they're in the ad platform's lead form results. Works with any ads access that can read reports, including a Viewer role.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      ad_account_urn: AD_ACCOUNT_PROPERTY,
+      start_date: {
+        type: "string",
+        description:
+          "First day, YYYY-MM-DD (UTC). Default: 29 days before end_date."
+      },
+      end_date: {
+        type: "string",
+        description: "Last day, YYYY-MM-DD (UTC). Default: today."
+      },
+      campaign_ids: {
+        type: "array",
+        items: { type: "string" },
+        description:
+          "Campaign ids from ads_status. Default: every Letterdrop Signals campaign."
       }
     },
     required: []
@@ -123,6 +194,7 @@ export const AdsCreateCampaignSchema = z.object({
   type: z.enum(["display", "message"]),
   name: z.string().optional(),
   audience,
+  sender: z.string().optional(),
   daily_budget: z.number(),
   seniorities: z.array(z.string()).optional(),
   job_functions: z.array(z.string()).optional(),
@@ -133,19 +205,39 @@ export async function handleAdsCreateCampaign(
   client: LetterboxClient,
   args: z.infer<typeof AdsCreateCampaignSchema>
 ): Promise<string> {
-  return json(
-    await client.writeAdsApiV2(
+  const body = withoutUndefined({ ...args });
+  try {
+    return json(await client.writeAdsApiV2("post", "/ads/campaigns", body));
+  } catch (error) {
+    // An older Letterdrop API doesn't take sender here: make the campaign
+    // without it; ads_add_ad checks the sender instead.
+    if (
+      !args.sender ||
+      !/unrecognized parameter\(s\):[^;]*\bsender\b/.test(errorMessage(error))
+    ) {
+      throw error;
+    }
+    const { sender: _sender, ...withoutSender } = body;
+    const created = await client.writeAdsApiV2(
       "post",
       "/ads/campaigns",
-      withoutUndefined({ ...args })
-    )
-  );
+      withoutSender
+    );
+    return json({
+      ...created,
+      sender: {
+        name: args.sender,
+        approved: null,
+        note: "Not checked: this Letterdrop version checks the sender when the ad is added. Pass the same sender as message.sender to ads_add_ad."
+      }
+    });
+  }
 }
 
 export const adsCreateCampaignTool = {
   name: "ads_create_campaign",
   description:
-    "Create a DRAFT campaign (an ad set) in the Letterdrop Signals campaign group: display (single-image ad, website visits, automated CPC bidding) or message (message ad with a lead form). It targets the Letterdrop audience, narrowed by the facets you pass, and always excludes the exclusion list; audience expansion and the Audience Network are off. Refused when the platform counts under 300 members (`audience_too_small`: widen the facets) or the daily budget is under 10. Nothing spends until ads_update_campaign turns it on. Confirm the budget with the user first.",
+    "Create a DRAFT campaign (an ad set) in the Letterdrop Signals campaign group: display (single-image ad, website visits, automated CPC bidding) or message (message ad with a lead form). It targets the Letterdrop audience, narrowed by the facets you pass, and always excludes the exclusion list; audience expansion and the Audience Network are off. Refused when the platform counts under 300 members (`audience_too_small`: widen the facets) or the daily budget is under 10. For a message campaign, ask the user who should send the message ads and pass `sender`: the ad platform is asked whether they're approved. `sender.approved: false` means they aren't yet; the draft campaign is still made, and `sender.campaign_manager_url` and `sender.note` give the link to this campaign's ads and the steps to request them: pass those on, then run ads_add_ad once they've approved. The platform's API can't list approved senders or send the request. Nothing spends until ads_update_campaign turns it on. Confirm the budget with the user first.",
   inputSchema: {
     type: "object",
     properties: {
@@ -160,6 +252,11 @@ export const adsCreateCampaignTool = {
         description: "Campaign name, 100 characters at most"
       },
       audience: AUDIENCE_PROPERTY,
+      sender: {
+        type: "string",
+        description:
+          "message only: who the message ads come from, as the user named them: their name, profile link, or urn:li:person:<id>. Checked with the ad platform; the response says whether they're approved."
+      },
       daily_budget: {
         type: "number",
         description: "Daily budget in the ad account's currency, at least 10."
@@ -196,7 +293,7 @@ const displayAd = z.object({
   call_to_action: z.string().optional()
 });
 const messageAd = z.object({
-  sender: z.string(),
+  sender: z.string().optional(),
   subject: z.string(),
   body: z.string(),
   call_to_action: z.string(),
@@ -229,19 +326,33 @@ export async function handleAdsAddAd(
   args: z.infer<typeof AdsAddAdSchema>
 ): Promise<string> {
   const { campaign_id: campaignId, ...body } = args;
-  return json(
-    await client.writeAdsApiV2(
-      "post",
-      `/ads/campaigns/${encodeURIComponent(campaignId)}/ads`,
-      withoutUndefined(body)
-    )
-  );
+  try {
+    return json(
+      await client.writeAdsApiV2(
+        "post",
+        `/ads/campaigns/${encodeURIComponent(campaignId)}/ads`,
+        withoutUndefined(body)
+      )
+    );
+  } catch (error) {
+    // An older Letterdrop API needs message.sender on every message ad.
+    if (
+      args.message &&
+      !args.message.sender &&
+      /\bmessage\.sender:/.test(errorMessage(error))
+    ) {
+      throw new Error(
+        "Pass message.sender: who the message comes from, as the user named them. Ask the user. (This Letterdrop version needs it on every message ad.)"
+      );
+    }
+    throw error;
+  }
 }
 
 export const adsAddAdTool = {
   name: "ads_add_ad",
   description:
-    "Add a DRAFT ad to a campaign ads_create_campaign made. display: the image runs as the ad account's company page (needs `image_ads_allowed` and a page role: Super admin, Content admin or Sponsored Content Poster). message: ask the user who should send it first. Creates the message, a lead form and the ad. The sender must be approved for the ad account. `sender_not_found` lists the known senders and account members to choose from. `sender_not_approved` gives the campaign's ad-platform link, the steps to request the sender, and `ad_details` the user can fill in there; pass them on to the user. Only campaigns in the Letterdrop Signals group. Show the user the copy before calling it.",
+    "Add a DRAFT ad to a campaign ads_create_campaign made. display: the image runs as the ad account's company page (needs `image_ads_allowed` and a page role: Super admin, Content admin or Sponsored Content Poster). message: the sender named in ads_create_campaign is used unless you pass another. The lead form needs `privacy_policy_url` and `thank_you_url`: suggest the ones in ads_status `lead_form_links` (or, with none, search the web for the company's privacy policy page), and ask the user to confirm or change them every time; never use a link the user hasn't confirmed. Both must be https pages that load (`invalid_lead_form_link` otherwise). Creates the message, a lead form and the ad. The sender must be approved for the ad account. `sender_not_found` lists the known senders and account members to choose from. `sender_not_approved` gives the campaign's ad-platform link, the steps to request the sender, and `ad_details` the user can fill in there; pass them on to the user. Only campaigns in the Letterdrop Signals group. Show the user the copy before calling it.",
   inputSchema: {
     type: "object",
     properties: {
@@ -256,11 +367,13 @@ export const adsAddAdTool = {
         properties: {
           intro_text: {
             type: "string",
-            description: "Text above the image, 600 characters at most"
+            description:
+              "Text above the image, 600 characters at most; past 150 it is cut off behind 'see more'"
           },
           headline: {
             type: "string",
-            description: "Headline under the image, 200 characters at most"
+            description:
+              "Headline under the image, 200 characters at most; past 70 it may be cut off"
           },
           image_url: {
             type: "string",
@@ -296,7 +409,7 @@ export const adsAddAdTool = {
           sender: {
             type: "string",
             description:
-              "Who the message comes from, as the user named them: their name, profile link, or urn:li:person:<id>. Ask the user. Looked up in the senders of the ad account's message ads first, then its members."
+              "Who the message comes from, as the user named them: their name, profile link, or urn:li:person:<id>. Default: the sender named in ads_create_campaign. Looked up in the senders of the ad account's message ads first, then its members."
           },
           subject: {
             type: "string",
@@ -305,12 +418,12 @@ export const adsAddAdTool = {
           body: {
             type: "string",
             description:
-              "Plain text, 1500 characters at most; blank lines separate paragraphs"
+              "Plain text, about 8,000 characters at most (counted once formatted: each paragraph adds 7); blank lines separate paragraphs"
           },
           call_to_action: {
             type: "string",
             description:
-              "Button text that opens the form, 20 characters at most"
+              "Button text that opens the form, 20 characters at most (the ad platform's API limit)"
           },
           form_button: {
             type: "string",
@@ -332,7 +445,8 @@ export const adsAddAdTool = {
           },
           footer: {
             type: "string",
-            description: "Optional terms shown under the message"
+            description:
+              "Optional terms shown under the message, 20,000 characters at most"
           },
           form: {
             type: "object",
@@ -342,7 +456,11 @@ export const adsAddAdTool = {
                 description: "Form headline, 60 characters at most"
               },
               description: { type: "string" },
-              privacy_policy_url: { type: "string" },
+              privacy_policy_url: {
+                type: "string",
+                description:
+                  "https link to the company's privacy policy, confirmed by the user"
+              },
               legal_disclaimer: { type: "string" },
               fields: {
                 type: "array",
@@ -353,13 +471,14 @@ export const adsAddAdTool = {
               thank_you_message: { type: "string" },
               thank_you_url: {
                 type: "string",
-                description: "https page shown after the form is sent"
+                description:
+                  "https page shown after the form is sent, confirmed by the user"
               }
             },
             required: ["headline", "privacy_policy_url", "thank_you_url"]
           }
         },
-        required: ["sender", "subject", "body", "call_to_action", "form"]
+        required: ["subject", "body", "call_to_action", "form"]
       }
     },
     required: ["campaign_id"]

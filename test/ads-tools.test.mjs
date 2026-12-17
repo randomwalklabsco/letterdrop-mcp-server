@@ -111,13 +111,14 @@ test("ads_add_ad passes the sender as the user named them and surfaces sender_no
     (error) => error.status === 409 && error.code === "sender_not_approved"
   );
   assert.deepEqual(calls[0].body, { message });
+  // The sender ads_create_campaign checked is the default.
   const { sender, ...withoutSender } = message;
   assert.equal(
     toolSchemas.ads_add_ad.safeParse({
       campaign_id: "1",
       message: withoutSender
     }).success,
-    false
+    true
   );
 });
 
@@ -160,4 +161,123 @@ test("the ads tools are annotated as acting in the ad account", () => {
   ]) {
     assert.equal(byName[name].annotations.openWorldHint, true, name);
   }
+});
+
+test("ads_results reads /ads/results with the date range and campaign ids", async () => {
+  const { client, calls } = fakeLetterbox({
+    "GET /api/v2/ads/results": envelope({ campaigns: [], totals: null })
+  });
+  const text = await toolHandlers.ads_results(client, {
+    start_date: "2026-12-01",
+    end_date: "2026-12-15",
+    campaign_ids: ["1001", "1002"]
+  });
+  assert.deepEqual(JSON.parse(text), { campaigns: [], totals: null });
+  assert.deepEqual(queryOf(calls[0]), {
+    start_date: ["2026-12-01"],
+    end_date: ["2026-12-15"],
+    campaign_ids: ["1001,1002"]
+  });
+  await toolHandlers.ads_results(client, {});
+  assert.deepEqual(queryOf(calls[1]), {});
+  assert.equal(
+    toolSchemas.ads_results.safeParse({ start_date: "Dec 1" }).success,
+    false
+  );
+  const tool = tools.find((t) => t.name === "ads_results");
+  assert.equal(tool.annotations.readOnlyHint, true);
+});
+
+test("ads_create_campaign passes the sender; a message ad may leave it out", async () => {
+  const { client, calls } = fakeLetterbox({
+    "POST /api/v2/ads/campaigns": envelope({ campaign_id: "1001" })
+  });
+  await toolHandlers.ads_create_campaign(client, {
+    type: "message",
+    daily_budget: 10,
+    sender: "Jane Doe"
+  });
+  assert.deepEqual(calls[0].body, {
+    type: "message",
+    daily_budget: 10,
+    sender: "Jane Doe"
+  });
+  const parsed = toolSchemas.ads_add_ad.safeParse({
+    campaign_id: "1001",
+    message: {
+      subject: "s",
+      body: "b",
+      call_to_action: "c",
+      form: {
+        headline: "h",
+        privacy_policy_url: "https://example.com/privacy",
+        thank_you_url: "https://example.com"
+      }
+    }
+  });
+  assert.equal(parsed.success, true);
+});
+
+test("against an older Letterdrop API: sender is dropped, message.sender asked for, results explained", async () => {
+  const writes = [];
+  const older = {
+    writeAdsApiV2: async (method, path, body) => {
+      writes.push([path, body]);
+      if (path === "/ads/campaigns" && "sender" in body) {
+        throw new Error("unrecognized parameter(s): sender");
+      }
+      if (path.endsWith("/ads") && body.message && !body.message.sender) {
+        throw new Error("message.sender: Required");
+      }
+      return { campaign_id: "77" };
+    },
+    getAdsResults: async () => {
+      throw new Error("No route GET /ads/results");
+    }
+  };
+  const created = JSON.parse(
+    await toolHandlers.ads_create_campaign(older, {
+      type: "message",
+      daily_budget: 10,
+      sender: "Jane Doe"
+    })
+  );
+  assert.equal(created.campaign_id, "77");
+  assert.equal(created.sender.approved, null);
+  assert.deepEqual(writes[1], [
+    "/ads/campaigns",
+    { type: "message", daily_budget: 10 }
+  ]);
+  await assert.rejects(
+    toolHandlers.ads_add_ad(older, {
+      campaign_id: "77",
+      message: {
+        subject: "s",
+        body: "b",
+        call_to_action: "c",
+        form: {
+          headline: "h",
+          privacy_policy_url: "https://example.com/privacy",
+          thank_you_url: "https://example.com"
+        }
+      }
+    }),
+    /Pass message\.sender/
+  );
+  await assert.rejects(
+    toolHandlers.ads_results(older, {}),
+    /aren't available from this Letterdrop version/
+  );
+  // Other refusals pass through unchanged.
+  await assert.rejects(
+    toolHandlers.ads_create_campaign(
+      {
+        writeAdsApiV2: async () => {
+          throw new Error("daily_budget: too small");
+        }
+      },
+      { type: "message", daily_budget: 1, sender: "Jane Doe" }
+    ),
+    /daily_budget: too small/
+  );
 });
