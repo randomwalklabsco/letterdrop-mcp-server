@@ -721,7 +721,7 @@ test("the brief merges signals, outreach and opportunities into one dated timeli
       ]
     },
     outreach: {
-      // Pre-rename labels (GET-10991) come out in the current vocabulary.
+      // Pre-rename labels come out in the current vocabulary.
       outreach_attribution: "direct_reply",
       activities: [
         {
@@ -1059,7 +1059,7 @@ test("the ROI report keeps sourced and influenced apart and says when samples ar
   );
 });
 
-test("the ROI report reads pre-rename labels as the current ones (GET-10991)", () => {
+test("the ROI report reads pre-rename labels as the current ones", () => {
   const report = toRoiReport({
     period: { start_date: "2026-10-01", end_date: "2026-10-31" },
     metrics: {
@@ -1394,7 +1394,7 @@ test("why_now reads real headlines and casings cleanly", () => {
   assert.equal(uniqueNames("Hubspot, HubSpot, Gong"), "Hubspot, Gong");
 });
 
-// GET-11033 — ad exposure in the brief timeline.
+// Ad exposure in the brief timeline.
 test("the brief timeline adds the account's ads history", () => {
   const ads = {
     added_to_list_date: "2026-11-17",

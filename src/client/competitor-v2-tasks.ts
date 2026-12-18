@@ -50,7 +50,7 @@ export const V2_PRESETS = [
   "customers_at_risk",
   "competitive_deals"
 ] as const;
-// GET-10991 vocabulary; the client sends X-Letterdrop-Attribution-Labels:
+// Renamed-label vocabulary; the client sends X-Letterdrop-Attribution-Labels:
 // current, and every read still runs through ./attribution-labels.ts.
 export const V2_OUTREACH_ATTRIBUTIONS = [
   "sourced_direct",
@@ -881,7 +881,7 @@ const countText = (n: number, word: string) =>
 // reader needs and can name the ad platform.
 const pageWithoutQuery = (url: unknown) => String(url || "").split(/[?#]/)[0];
 
-// GET-11033 — how timeline items sort within one day, kept off the items
+// How timeline items sort within one day, kept off the items
 // themselves. Ad days have no time, so they go first (an ad shown that day
 // came no later than what followed); signals next; then timestamped rows by
 // time; day-only CRM rows (a booked-meeting date, deals) last.
@@ -906,7 +906,7 @@ export const compareBriefTimelineItems = (a: Row, b: Row): number =>
   );
 
 /**
- * GET-11033 — the account's ads history as timeline items:
+ * The account's ads history as timeline items:
  *   - added_to_ads_list: when the account joined the ads list;
  *   - ads_shown: each run of impression-only days (no gap over one day);
  *   - ad_engagement: each day with a click or an engagement;
@@ -1032,7 +1032,7 @@ export function toBriefAdEvents(adsTimeline?: Row | null): Row[] {
 
 /**
  * One dated list, oldest first: signals, our outreach, replies, meetings,
- * opportunities and ads (GET-11033). Historic (undated) signals are returned
+ * opportunities and ads. Historic (undated) signals are returned
  * separately.
  */
 export function toBriefTimeline({
@@ -1075,7 +1075,7 @@ export function toBriefTimeline({
   const adsTimeline = outreach?.ads_timeline || null;
   for (const activity of outreach?.activities || []) {
     if (!activity.activity_at) continue;
-    // GET-11033 — ad-click visits come from ads_timeline.visits instead.
+    // Ad-click visits come from ads_timeline.visits instead.
     if (adsTimeline && activity.ad_click_source) continue;
     const inbound =
       /in/i.test(String(activity.direction || "")) &&

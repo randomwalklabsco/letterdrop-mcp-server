@@ -6,9 +6,11 @@
  * export, claim/dismiss), target accounts and their job changes, vendors in
  * your category, the Knowledge Base, activity toward the workspace's own
  * team, a workflow and one person's run through it, anyone's public profile
- * and recent content, and the workspace list and switch.
- * Nothing on it can contact anyone on a customer's behalf, or arm a sequence
- * that would.
+ * and recent content, the workspace list and switch, and ads in the
+ * customer's connected ad account (company lists, draft campaigns and ads,
+ * on/off and results).
+ * Nothing on it sends email, direct messages or sequences. Ads are drafts
+ * until the user confirms turning a campaign on.
  */
 
 import { MCP_SCOPE_READ, MCP_SCOPE_WRITE } from "./scope.js";

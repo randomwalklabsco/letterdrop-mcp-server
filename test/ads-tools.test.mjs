@@ -330,3 +330,32 @@ test("ads_status passes other errors through", async () => {
     /isn't connected/
   );
 });
+
+test("ads tool descriptions name no platform-specific ID format", async () => {
+  const { tools } = await import("../dist/tools/index.js");
+  const surface = JSON.stringify(
+    tools.filter((tool) => tool.name.startsWith("ads_"))
+  );
+  assert.equal(/urn:li/i.test(surface), false);
+});
+
+test("seniority and job function names become the platform's IDs", async () => {
+  const { toPlatformTargetingIds, SENIORITY_IDS, JOB_FUNCTION_IDS } =
+    await import("../dist/tools/ads.js");
+  assert.deepEqual(
+    toPlatformTargetingIds(
+      ["Director", "vp", "urn:li:seniority:8"],
+      SENIORITY_IDS,
+      "seniority"
+    ),
+    ["urn:li:seniority:6", "urn:li:seniority:7", "urn:li:seniority:8"]
+  );
+  assert.deepEqual(
+    toPlatformTargetingIds(["Sales"], JOB_FUNCTION_IDS, "function"),
+    ["urn:li:function:25"]
+  );
+  assert.equal(
+    toPlatformTargetingIds(undefined, SENIORITY_IDS, "seniority"),
+    undefined
+  );
+});
