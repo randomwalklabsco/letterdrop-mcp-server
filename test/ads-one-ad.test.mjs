@@ -142,3 +142,67 @@ test("against an older Letterdrop API: bids, dates and the ad tools are explaine
     /isn't available from this Letterdrop version yet/
   );
 });
+
+test("ads_update_ad passes a new form, conversation or display through and says how each works", async () => {
+  const { calls, client } = recorder();
+  const form = {
+    headline: "Get the guide",
+    privacy_policy_url: "https://acme.com/privacy",
+    thank_you_url: "https://acme.com/thanks"
+  };
+  const conversation = {
+    subject: "A guide",
+    messages: [
+      {
+        id: "a",
+        text: "Hi",
+        buttons: [{ text: "Site", action: "website", url: "https://acme.com" }]
+      }
+    ]
+  };
+  await toolHandlers.ads_update_ad(client, {
+    campaign_id: "42",
+    creative_urn: AD,
+    form
+  });
+  await toolHandlers.ads_update_ad(client, {
+    campaign_id: "42",
+    creative_urn: AD,
+    conversation,
+    confirm: true
+  });
+  assert.deepEqual(calls, [
+    ["patch", AD_PATH, { form }],
+    ["patch", AD_PATH, { conversation, confirm: true }]
+  ]);
+  const schema = toolSchemas.ads_update_ad;
+  assert.ok(
+    schema.safeParse({
+      campaign_id: "42",
+      creative_urn: AD,
+      display: {
+        intro_text: "x",
+        headline: "y",
+        image_url: "https://a/b.png",
+        landing_url: "https://a"
+      }
+    }).success
+  );
+  assert.equal(
+    schema.safeParse({
+      campaign_id: "42",
+      creative_urn: AD,
+      form: { headline: "x" }
+    }).success,
+    false
+  );
+  const tool = tools.find((t) => t.name === "ads_update_ad");
+  for (const key of ["form", "conversation", "display"]) {
+    assert.ok(tool.inputSchema.properties[key], key);
+  }
+  assert.match(tool.description, /replaced in one step/);
+  const results = tools.find((t) => t.name === "ads_results");
+  assert.match(results.description, /review_status/);
+  const send = tools.find((t) => t.name === "ads_send_test");
+  assert.match(send.description, /message or conversation ad/);
+});

@@ -150,7 +150,7 @@ export async function handleAdsResults(
 export const adsResultsTool = {
   name: "ads_results",
   description:
-    "How the Letterdrop Signals campaigns are doing, from the ad platform's reporting: per campaign and in total, spend (in `currency`), impressions, clicks, CTR, cost per click and landing page clicks, and for message and conversation campaigns sends, opens, open rate, button clicks, leads, lead form opens and cost per lead. A conversation campaign also has `button_clicks`: every button of its ads in tree order with its clicks (`next` names the message a button opens), and `path_clicks`: each route from the first message to a website or form button with the clicks on its last button (`shared: true` when another route also reaches part of it, so the count includes those people). Together they show which paths people took; both list only campaigns with button clicks in the range, and `button_clicks_note` says when some couldn't be read. A website conversions campaign also reports `website_conversions`. Default range: the last 30 days. Numbers settle over 24 hours. Lead contact details aren't included; they're in the ad platform's lead form results. Works with any ads access that can read reports, including a Viewer role.",
+    "How the Letterdrop Signals campaigns are doing, from the ad platform's reporting: per campaign and in total, spend (in `currency`), impressions, clicks, CTR, cost per click and landing page clicks, and for message and conversation campaigns sends, opens, open rate, button clicks, leads, lead form opens and cost per lead. A conversation campaign also has `button_clicks`: every button of its ads in tree order with its clicks (`next` names the message a button opens), and `path_clicks`: each route from the first message to a website or form button with the clicks on its last button (`shared: true` when another route also reaches part of it, so the count includes those people). Together they show which paths people took; both list only campaigns with button clicks in the range, and `button_clicks_note` says when some couldn't be read. A website conversions campaign also reports `website_conversions`. Each campaign also lists its `ads` with `status`, the ad platform's `review_status` and `rejection_reasons`, and whether each is `serving` (`serving_hold_reasons` when not); `ads_note` says when they couldn't be read. Default range: the last 30 days. Numbers settle over 24 hours. Lead contact details aren't included; they're in the ad platform's lead form results. Works with any ads access that can read reports, including a Viewer role.",
   inputSchema: {
     type: "object",
     properties: {
@@ -999,6 +999,9 @@ export const AdsUpdateAdSchema = z.object({
       "SEE_MORE"
     ])
     .optional(),
+  form: messageAd.shape.form.optional(),
+  conversation: conversationAd.optional(),
+  display: displayAd.optional(),
   confirm: z.boolean().optional()
 });
 
@@ -1018,7 +1021,7 @@ export async function handleAdsUpdateAd(
 export const adsUpdateAdTool = {
   name: "ads_update_ad",
   description:
-    "Change a message ad's subject, body, button text (call_to_action), footer, sender or lead form button. Pass only what changes. A draft is edited in place (`changed: \"edited\"`). The ad platform doesn't allow editing an ad once it's past draft, so such an ad is replaced (`changed: \"replaced\"`): a new ad with the changes, the same sender and lead form, then the old one removed; the reply's `note` says so, tell the user. Replacing a live ad puts the new one through the ad platform's review before it serves, and needs `confirm: true` after the user agreed. Same personalization fields as ads_add_ad. Conversation and display ads can't be edited: add a new ad with ads_add_ad, then remove the old one with ads_remove_ad. Show the user the new copy and confirm it before calling.",
+    "Change a message ad's subject, body, button text (call_to_action), footer, sender or lead form button. Pass only what changes. A draft is edited in place (`changed: \"edited\"`). The ad platform doesn't allow editing an ad once it's past draft, so such an ad is replaced (`changed: \"replaced\"`): a new ad with the changes, the same sender and lead form, then the old one removed; the reply's `note` says so, tell the user. Replacing a live ad puts the new one through the ad platform's review before it serves, and needs `confirm: true` after the user agreed. Same personalization fields as ads_add_ad. `form`: a new lead form for the ad (same fields and confirmed links as ads_add_ad); the reply's `lead_form_urn` is the new one. A conversation or display ad can't be changed piece by piece: pass the whole new `conversation` or `display` (as in ads_add_ad) and the ad is replaced in one step, with the same `confirm` rule for a live one; a conversation made on the ad platform can't be changed or deleted, so the new ad gets a new one. Show the user the new copy and confirm it before calling.",
   inputSchema: {
     type: "object",
     properties: {
@@ -1056,6 +1059,21 @@ export const adsUpdateAdTool = {
           "SEE_MORE"
         ],
         description: "New lead form button label"
+      },
+      form: {
+        ...adsAddAdTool.inputSchema.properties.message.properties.form,
+        description:
+          "A new lead form for a message ad, replacing its current one; links confirmed by the user as in ads_add_ad"
+      },
+      conversation: {
+        ...adsAddAdTool.inputSchema.properties.conversation,
+        description:
+          "For a conversation ad: the whole new tree, as in ads_add_ad. The ad is replaced by one with it."
+      },
+      display: {
+        ...adsAddAdTool.inputSchema.properties.display,
+        description:
+          "For a display ad: the whole new ad, as in ads_add_ad. The ad is replaced by one with it."
       },
       confirm: {
         type: "boolean",
@@ -1127,7 +1145,7 @@ export async function handleAdsSendTest(
 export const adsSendTestTool = {
   name: "ads_send_test",
   description:
-    "Send a test of a draft message ad (not a conversation ad: preview those in the ad platform's campaign manager), to preview it before turning the campaign on. The ad platform sends it only to the person who linked the ad account to Letterdrop (`sent_to` names them), in their inbox on the professional network, from the ad's sender with the personalization filled in for them; it can't go to anyone else. Tell the user who will get it before calling. Drafts only.",
+    "Send a test of a draft message or conversation ad, to preview it before turning the campaign on. The ad platform sends it only to the person who linked the ad account to Letterdrop (`sent_to` names them), in their inbox on the professional network, from the ad's sender with the personalization filled in for them; it can't go to anyone else. Tell the user who will get it before calling. Drafts only.",
   inputSchema: {
     type: "object",
     properties: AD_PROPERTIES,
