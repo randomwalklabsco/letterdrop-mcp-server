@@ -21,7 +21,7 @@ const adAccountUrn = z
   .string()
   .optional()
   .describe(
-    "The ad account ID from ads_status. Default: the workspace's default ad account."
+    "The `urn` value of an account in ads_status (default_ad_account_urn is the default). Default: the workspace's default ad account."
   );
 const audience = z
   .enum(["sell_now", "marketing"])
@@ -31,7 +31,7 @@ const audience = z
 const AD_ACCOUNT_PROPERTY = {
   type: "string",
   description:
-    "The ad account ID from ads_status. Default: the workspace's default ad account."
+    "The `urn` value of an account in ads_status (default_ad_account_urn is the default). Default: the workspace's default ad account."
 };
 const AUDIENCE_PROPERTY = {
   type: "string",
@@ -234,6 +234,16 @@ export const JOB_FUNCTION_IDS: Record<string, number> = {
   Sales: 25,
   "Customer Success and Support": 26
 };
+// Location IDs for the most common countries, keyed by name. Any other
+// location the caller already has an ID for is passed through unchanged.
+export const LOCATION_IDS: Record<string, number> = {
+  "United States": 103644278,
+  "United Kingdom": 101165590,
+  Canada: 101174742,
+  Australia: 101452733,
+  India: 102713980,
+  Germany: 101282230
+};
 const PLATFORM_ID_PREFIX = "urn:li";
 
 /**
@@ -243,7 +253,7 @@ const PLATFORM_ID_PREFIX = "urn:li";
 export function toPlatformTargetingIds(
   values: string[] | undefined,
   idsByName: Record<string, number>,
-  facet: "seniority" | "function"
+  facet: "seniority" | "function" | "geo"
 ): string[] | undefined {
   if (!values) return values;
   const idsByLowerName = new Map(
@@ -283,7 +293,8 @@ export async function handleAdsCreateCampaign(
       args.job_functions,
       JOB_FUNCTION_IDS,
       "function"
-    )
+    ),
+    locations: toPlatformTargetingIds(args.locations, LOCATION_IDS, "geo")
   });
   try {
     return json(await client.writeAdsApiV2("post", "/ads/campaigns", body));
@@ -368,7 +379,7 @@ export const adsCreateCampaignTool = {
         type: "array",
         items: { type: "string" },
         description:
-          "Location IDs from the ad platform's targeting, passed as given. Default: United States."
+          `Countries to target, by name: ${Object.keys(LOCATION_IDS).join(", ")}. Anything else must be a location ID the user gave you, passed as given. Default: United States.`
       }
     },
     required: ["type", "daily_budget"]
