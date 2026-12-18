@@ -33,7 +33,7 @@
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.5",
     "prettier": "^3.8.1",
-    "tsx": "^4.19.2",
+    "tsx": "^4.23.16",
     "typescript": "^5.7.2"
   },
   "overrides": {
