@@ -89,7 +89,7 @@ export async function handleAdsStatus(
 export const adsStatusTool = {
   name: "ads_status",
   description:
-    "Where the workspace's ads setup stands. Call it first. `ready_for_campaigns` says whether ads_create_campaign can run; when false, `blockers` say what's missing and `next_step` how to fix the first one. Returns the ads setup (`campaigns_allowed`: it can create campaigns; `image_ads_allowed`: it can run image ads as the company page, and `image_ads_note` says why not. When `campaigns_allowed` is false, give the user `next_step` (re-link). When only `image_ads_allowed` is false and the user wants an image ad, give them `image_ads_note`: `next_step` then covers campaigns, not image ads), the ad accounts with the linked member's role, the Letterdrop audiences and the exclusion list in the ad account (`ad_segment_urn` empty means not uploaded yet; the ad platform takes up to 48 hours to match; `can_target` and `targeting_note` say whether a campaign can target each audience now), the campaigns in the Letterdrop Signals campaign group, `lead_form_links` (lead form links saved from the last message ad and ones on the ad account's existing lead forms, to suggest; always confirm them with the user), and, with `include_senders: true`, `message_senders`: `known_senders` (senders of the ad account's existing message ads, so approved) and `account_members` (people who manage the ad account; not necessarily approved senders). The ad platform has no list of approved senders. With `include_ads: true`, each campaign also lists its `ads`: `status`, the ad platform's review (`review_status`, `rejection_reasons`), whether it's `serving` (`serving_hold_reasons` say why not), and a message ad's `subject`, `sender` and `body`, or a conversation ad's `conversation` (`first_message` and its `messages` with their buttons); `content_error` when one ad's message couldn't be read just then. Use it when the user asks about their ads or which one to change.",
+    "Where the workspace's ads setup stands. Call it first. `ready_for_campaigns` says whether ads_create_campaign can run; when false, `blockers` say what's missing and `next_step` how to fix the first one. `ready_to_activate` says whether a campaign can be turned on: drafts can be made while the exclusion list is still matching, but turning one on can't (`activation_blockers` says why), so nothing reaches customers or open deals. Returns the ads setup (`campaigns_allowed`: it can create campaigns; `image_ads_allowed`: it can run image ads as the company page, and `image_ads_note` says why not. When `campaigns_allowed` is false, give the user `next_step` (re-link). When only `image_ads_allowed` is false and the user wants an image ad, give them `image_ads_note`: `next_step` then covers campaigns, not image ads), the ad accounts with the linked member's role, the Letterdrop audiences and the exclusion list in the ad account (`ad_segment_urn` empty means not uploaded yet; the ad platform takes up to 48 hours to match; `can_target` and `targeting_note` say whether a campaign can target each audience now), the campaigns in the Letterdrop Signals campaign group, `lead_form_links` (lead form links saved from the last message ad and ones on the ad account's existing lead forms, to suggest; always confirm them with the user), and, with `include_senders: true`, `message_senders`: `known_senders` (senders of the ad account's existing message ads, so approved) and `account_members` (people who manage the ad account; not necessarily approved senders). The ad platform has no list of approved senders. With `include_ads: true`, each campaign also lists its `ads`: `status`, the ad platform's review (`review_status`, `rejection_reasons`), whether it's `serving` (`serving_hold_reasons` say why not), and a message ad's `subject`, `sender` and `body`, or a conversation ad's `conversation` (`first_message` and its `messages` with their buttons); `content_error` when one ad's message couldn't be read just then. Use it when the user asks about their ads or which one to change.",
   inputSchema: {
     type: "object",
     properties: {
@@ -301,6 +301,41 @@ export function toPlatformTargetingIds(
   });
 }
 
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
+const bidSchema = {
+  bid_strategy: z.enum(["automated", "manual"]).optional(),
+  bid_amount: z.number().positive().optional(),
+  start_date: day.optional()
+};
+const BID_PROPERTIES = {
+  bid_strategy: {
+    type: "string",
+    enum: ["automated", "manual"],
+    description:
+      "automated (the default for new campaigns): the ad platform bids for the most results within the daily budget. manual: you set bid_amount. Recommend automated unless the user wants a fixed bid."
+  },
+  bid_amount: {
+    type: "number",
+    description:
+      "manual only: the most to pay per send (message and conversation ads) or per click (display), in the ad account's currency. Leave it out with manual to use the ad platform's suggested bid. The reply's `bid.suggested` gives the range; `warnings` flag a bid above half the daily budget."
+  },
+  start_date: {
+    type: "string",
+    description:
+      "First day it can run, YYYY-MM-DD (UTC). Default: now. A past date means now."
+  }
+};
+const BIDS_UNAVAILABLE =
+  "Bids and dates can't be set from this Letterdrop version yet. Leave out bid_strategy, bid_amount, start_date and end_date, or try again after the next Letterdrop update.";
+const usesBidFields = (args: Record<string, unknown>) =>
+  ["bid_strategy", "bid_amount", "start_date", "end_date"].some(
+    (key) => args[key] !== undefined
+  );
+const refusedBidFields = (error: unknown) =>
+  /unrecognized parameter\(s\):[^;]*\b(bid_strategy|bid_amount|start_date|end_date)\b/.test(
+    errorMessage(error)
+  );
+
 export const AdsCreateCampaignSchema = z.object({
   ad_account_urn: adAccountUrn,
   type: z.enum(["display", "message", "conversation"]),
@@ -309,6 +344,8 @@ export const AdsCreateCampaignSchema = z.object({
   audience,
   sender: z.string().optional(),
   daily_budget: z.number(),
+  ...bidSchema,
+  end_date: day.optional(),
   seniorities: z.array(z.string()).optional(),
   job_functions: z.array(z.string()).optional(),
   locations: z.array(z.string()).optional()
@@ -335,6 +372,9 @@ export async function handleAdsCreateCampaign(
   try {
     return json(await client.writeAdsApiV2("post", "/ads/campaigns", body));
   } catch (error) {
+    if (usesBidFields(args) && refusedBidFields(error)) {
+      throw new Error(BIDS_UNAVAILABLE);
+    }
     if (
       args.type === "conversation" &&
       /["']display["'] ?\| ?["']message["'](?! ?\| ?["']conversation)|unrecognized parameter\(s\):[^;]*\bgoal\b/.test(
@@ -379,7 +419,7 @@ export async function handleAdsCreateCampaign(
 export const adsCreateCampaignTool = {
   name: "ads_create_campaign",
   description:
-    "Create a DRAFT campaign (an ad set) in the Letterdrop Signals campaign group: display (single-image ad, website visits, automated CPC bidding), message (message ad with a lead form) or conversation (a message with reply buttons, each opening another message, a website or a lead form; `goal` leads needs a lead form button; website_visits, brand_awareness, engagement and website_conversions allow none. Use message for one call to action; conversation for a choice of paths, or a goal other than leads). It targets the Letterdrop audience, narrowed by the facets you pass, and always excludes the exclusion list; audience expansion and the Audience Network are off. Refused when the platform counts under 300 members (`audience_too_small`: widen the facets) or the daily budget is under 10. For a message or conversation campaign, ask the user who should send the ads and pass `sender`: the ad platform is asked whether they're approved. `sender.approved: false` means they aren't yet; the draft campaign is still made, and `sender.campaign_manager_url` and `sender.note` give the link to this campaign's ads and the steps to request them: pass those on, then run ads_add_ad once they've approved. The platform's API can't list approved senders or send the request. Nothing spends until ads_update_campaign turns it on. Confirm the budget with the user first.",
+    "Create a DRAFT campaign (an ad set) in the Letterdrop Signals campaign group: display (single-image ad, website visits, automated CPC bidding), message (message ad with a lead form) or conversation (a message with reply buttons, each opening another message, a website or a lead form; `goal` leads needs a lead form button; website_visits, brand_awareness, engagement and website_conversions allow none. Use message for one call to action; conversation for a choice of paths, or a goal other than leads). It targets the Letterdrop audience, narrowed by the facets you pass, and always excludes the exclusion list; audience expansion and the Audience Network are off. Refused when the platform counts under 300 members (`audience_too_small`: widen the facets) or the daily budget is under 10. For a message or conversation campaign, ask the user who should send the ads and pass `sender`: the ad platform is asked whether they're approved. `sender.approved: false` means they aren't yet; the draft campaign is still made, and `sender.campaign_manager_url` and `sender.note` give the link to this campaign's ads and the steps to request them: pass those on, then run ads_add_ad once they've approved. The platform's API can't list approved senders or send the request. Bidding is automated unless you pass `bid_strategy: \"manual\"`; the reply's `bid` gives the strategy, any manual amount and the ad platform's suggested range, and `warnings` flag a bid that would buy few sends a day. Nothing spends until ads_update_campaign turns it on. Confirm the budget, bidding and dates with the user first.",
   inputSchema: {
     type: "object",
     properties: {
@@ -408,6 +448,12 @@ export const adsCreateCampaignTool = {
       daily_budget: {
         type: "number",
         description: "Daily budget in the ad account's currency, at least 10."
+      },
+      ...BID_PROPERTIES,
+      end_date: {
+        type: "string",
+        description:
+          "Last day it runs, YYYY-MM-DD (UTC), inclusive. Default: no end."
       },
       seniorities: {
         type: "array",
@@ -561,7 +607,7 @@ export async function handleAdsAddAd(
 export const adsAddAdTool = {
   name: "ads_add_ad",
   description:
-    "Add a DRAFT ad to a campaign ads_create_campaign made. display: the image runs as the ad account's company page (needs `image_ads_allowed` and a page role: Super admin, Content admin or Sponsored Content Poster). message: the sender named in ads_create_campaign is used unless you pass another. The lead form needs `privacy_policy_url` and `thank_you_url`: suggest the ones in ads_status `lead_form_links` (or, with none, search the web for the company's privacy policy page), and ask the user to confirm or change them every time; never use a link the user hasn't confirmed. Both must be https pages that load (`invalid_lead_form_link` otherwise). Creates the message, a lead form and the ad. The sender must be approved for the ad account. `sender_not_found` lists the known senders and account members to choose from. `sender_not_approved` gives the campaign's ad-platform link, the steps to request the sender, and `ad_details` the user can fill in there; pass them on to the user. conversation: a tree of messages, starting at `first_message` (default: the first in the list); each button opens another message (`next` with its id), a website (`url`) or the lead form (`form`, which then needs `conversation.form`, its links confirmed as above). The ad platform allows one lead form per conversation: every form button opens the same one. A goal leads campaign needs at least one form button; the other goals take none. At most 25 messages (the form counts as one), 500 characters each, 1 to 5 buttons of 25 characters, no loops, every message reached by a button. The ad platform adds a \"Not interested\" button to the first message itself: don't add one. Personalization fields, filled in per person: %FIRSTNAME%, %LASTNAME%, %FULLNAME%, %COMPANYNAME%, %JOBTITLE%, %INDUSTRY% (first name and company name work best), in a message ad's subject and body and a conversation's subject and message text, never in buttons; anything else is sent word for word, so a conversation refuses it. The whole tree is checked first (`invalid_conversation` lists every problem), and the sender is checked before anything is made. Once made, a conversation can't be changed or deleted on the ad platform: draft the whole tree with the user, show it as an outline, and get their go first; a change means adding a new ad. Only campaigns in the Letterdrop Signals group. Show the user the copy before calling it.",
+    "Add a DRAFT ad to a campaign ads_create_campaign made. display: the image runs as the ad account's company page (needs `image_ads_allowed` and a page role: Super admin, Content admin or Sponsored Content Poster). message: the sender named in ads_create_campaign is used unless you pass another. The lead form needs `privacy_policy_url` and `thank_you_url`: suggest the ones in ads_status `lead_form_links` (or, with none, search the web for the company's privacy policy page), and ask the user to confirm or change them every time; never use a link the user hasn't confirmed. Both must be https pages that load (`invalid_lead_form_link` otherwise). Creates the message, a lead form and the ad. The sender must be approved for the ad account. `sender_not_found` lists the known senders and account members to choose from. `sender_not_approved` gives the campaign's ad-platform link, the steps to request the sender, and `ad_details` the user can fill in there; pass them on to the user. conversation: a tree of messages, starting at `first_message` (default: the first in the list); each button opens another message (`next` with its id), a website (`url`) or the lead form (`form`, which then needs `conversation.form`, its links confirmed as above). The ad platform allows one lead form per conversation: every form button opens the same one. A goal leads campaign needs at least one form button; the other goals take none. At most 25 messages (the form counts as one), 500 characters each, 1 to 5 buttons of 25 characters, no loops, every message reached by a button. The ad platform adds a \"Not interested\" button to the first message itself: don't add one. Personalization fields, filled in per person: %FIRSTNAME%, %LASTNAME%, %FULLNAME%, %COMPANYNAME%, %JOBTITLE%, %INDUSTRY% (first name and company name work best), in a message ad's subject and body and a conversation's subject and message text, never in buttons; anything else would be sent word for word, so it's refused (`invalid_personalization` for a message ad), and a message ad's `warnings` flag a subject that may pass 60 characters once filled in. Preview a draft with ads_send_test; change one later with ads_update_ad. The whole tree is checked first (`invalid_conversation` lists every problem), and the sender is checked before anything is made. Once made, a conversation can't be changed or deleted on the ad platform: draft the whole tree with the user, show it as an outline, and get their go first; a change means adding a new ad. Only campaigns in the Letterdrop Signals group. Show the user the copy before calling it.",
   inputSchema: {
     type: "object",
     properties: {
@@ -822,7 +868,9 @@ export const AdsUpdateCampaignSchema = z.object({
   campaign_id: z.string(),
   daily_budget: z.number().optional(),
   status: z.enum(["ACTIVE", "PAUSED"]).optional(),
-  confirm: z.boolean().optional()
+  confirm: z.boolean().optional(),
+  ...bidSchema,
+  end_date: day.nullable().optional()
 });
 
 export async function handleAdsUpdateCampaign(
@@ -830,19 +878,26 @@ export async function handleAdsUpdateCampaign(
   args: z.infer<typeof AdsUpdateCampaignSchema>
 ): Promise<string> {
   const { campaign_id: campaignId, ...body } = args;
-  return json(
-    await client.writeAdsApiV2(
-      "patch",
-      `/ads/campaigns/${encodeURIComponent(campaignId)}`,
-      withoutUndefined(body)
-    )
-  );
+  try {
+    return json(
+      await client.writeAdsApiV2(
+        "patch",
+        `/ads/campaigns/${encodeURIComponent(campaignId)}`,
+        withoutUndefined(body)
+      )
+    );
+  } catch (error) {
+    if (usesBidFields(args) && refusedBidFields(error)) {
+      throw new Error(BIDS_UNAVAILABLE);
+    }
+    throw error;
+  }
 }
 
 export const adsUpdateCampaignTool = {
   name: "ads_update_campaign",
   description:
-    "Change a Letterdrop campaign's daily budget (at least 10), or turn it on (ACTIVE) or off (PAUSED). ACTIVE starts spending real money: ask the user to confirm in this conversation, then send confirm: true; it also turns on the Letterdrop Signals campaign group. Only campaigns in that group.",
+    "Change a Letterdrop campaign's daily budget (at least 10), bidding (bid_strategy, bid_amount) or dates (start_date, end_date), or turn it on (ACTIVE) or off (PAUSED). ACTIVE starts spending real money: ask the user to confirm in this conversation, then send confirm: true. Turning on also turns on the Letterdrop Signals campaign group, moves a start date that has passed to now, publishes the ads' lead forms and turns on the campaign's draft ads; `ads` lists each one (`turned_on`, or `error`) and `ads_note` says they go through the ad platform's review (usually within 24 hours) before serving. It's refused with `exclusions_not_ready` while the exclusion list is still matching, so the ads can't reach customers or open deals; tell the user and try later. Only campaigns in that group.",
   inputSchema: {
     type: "object",
     properties: {
@@ -864,8 +919,189 @@ export const adsUpdateCampaignTool = {
         type: "boolean",
         description:
           "true only after the user confirmed turning the campaign on"
+      },
+      ...BID_PROPERTIES,
+      end_date: {
+        type: ["string", "null"],
+        description:
+          "Last day it runs, YYYY-MM-DD (UTC), inclusive; null removes the end."
       }
     },
     required: ["campaign_id"]
+  }
+};
+
+// ── one ad: ads_update_ad, ads_remove_ad, ads_send_test ─────────────
+
+const AD_PROPERTIES = {
+  ad_account_urn: AD_ACCOUNT_PROPERTY,
+  campaign_id: {
+    type: "string",
+    description: "campaign_id of the ad's campaign"
+  },
+  creative_urn: {
+    type: "string",
+    description:
+      "The ad, urn:li:sponsoredCreative:<id>, from ads_add_ad or ads_status with include_ads."
+  }
+};
+const adSchema = {
+  ad_account_urn: adAccountUrn,
+  campaign_id: z.string(),
+  creative_urn: z.string()
+};
+const adPath = (campaignId: string, creativeUrn: string) =>
+  `/ads/campaigns/${encodeURIComponent(campaignId)}/ads/${encodeURIComponent(
+    creativeUrn
+  )}`;
+const AD_TOOLS_UNAVAILABLE =
+  "Changing, removing or test-sending an ad isn't available from this Letterdrop version yet. Ask the user to do it in the ad platform's campaign manager for now, or try again after the next Letterdrop update.";
+async function writeAd(
+  client: LetterboxClient,
+  method: "post" | "patch",
+  path: string,
+  body: Record<string, unknown>
+): Promise<string> {
+  try {
+    return json(await client.writeAdsApiV2(method, path, body));
+  } catch (error) {
+    if (
+      /No route (POST|PATCH) \S*\/ads\/campaigns\/\S+\/ads\//.test(
+        errorMessage(error)
+      )
+    ) {
+      throw new Error(AD_TOOLS_UNAVAILABLE);
+    }
+    throw error;
+  }
+}
+
+export const AdsUpdateAdSchema = z.object({
+  ...adSchema,
+  subject: z.string().optional(),
+  body: z.string().optional(),
+  call_to_action: z.string().optional(),
+  footer: z.string().optional(),
+  sender: z.string().optional(),
+  form_button: z.string().optional(),
+  confirm: z.boolean().optional()
+});
+
+export async function handleAdsUpdateAd(
+  client: LetterboxClient,
+  args: z.infer<typeof AdsUpdateAdSchema>
+): Promise<string> {
+  const { campaign_id: campaignId, creative_urn: creativeUrn, ...body } = args;
+  return writeAd(
+    client,
+    "patch",
+    adPath(campaignId, creativeUrn),
+    withoutUndefined(body)
+  );
+}
+
+export const adsUpdateAdTool = {
+  name: "ads_update_ad",
+  description:
+    "Change a message ad's subject, body, button text (call_to_action), footer, sender or lead form button. Pass only what changes. A draft is edited in place (`changed: \"edited\"`). The ad platform doesn't allow editing an ad once it's past draft, so such an ad is replaced (`changed: \"replaced\"`): a new ad with the changes, the same sender and lead form, then the old one removed; the reply's `note` says so, tell the user. Replacing a live ad puts the new one through the ad platform's review before it serves, and needs `confirm: true` after the user agreed. Same personalization fields as ads_add_ad. Conversation and display ads can't be edited: add a new ad with ads_add_ad, then remove the old one with ads_remove_ad. Show the user the new copy and confirm it before calling.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      ...AD_PROPERTIES,
+      subject: {
+        type: "string",
+        description: "New subject, 60 characters at most"
+      },
+      body: { type: "string", description: "New body, plain text" },
+      call_to_action: {
+        type: "string",
+        description:
+          "New text of the button that opens the form, 20 characters at most"
+      },
+      footer: { type: "string", description: "New footer" },
+      sender: {
+        type: "string",
+        description:
+          "New sender: name, profile link or urn:li:person:<id>; must be approved for the ad account"
+      },
+      form_button: {
+        type: "string",
+        description: "New lead form button label, e.g. REQUEST_DEMO"
+      },
+      confirm: {
+        type: "boolean",
+        description: "true only after the user agreed to replace a live ad"
+      }
+    },
+    required: ["campaign_id", "creative_urn"]
+  }
+};
+
+export const AdsRemoveAdSchema = z.object({
+  ...adSchema,
+  action: z.enum(["pause", "resume", "archive", "remove"]).optional(),
+  confirm: z.boolean()
+});
+
+export async function handleAdsRemoveAd(
+  client: LetterboxClient,
+  args: z.infer<typeof AdsRemoveAdSchema>
+): Promise<string> {
+  return writeAd(
+    client,
+    "post",
+    `${adPath(args.campaign_id, args.creative_urn)}/status`,
+    withoutUndefined({
+      ad_account_urn: args.ad_account_urn,
+      action: args.action || "remove",
+      confirm: args.confirm
+    })
+  );
+}
+
+export const adsRemoveAdTool = {
+  name: "ads_remove_ad",
+  description:
+    "Pause, resume, archive or remove one ad (`action`, default remove). Ask the user to confirm first, then send confirm: true. remove deletes a draft outright; any other ad stops serving and stays only in the ad platform's reporting. pause stops a live ad; resume turns it back on and spends; archive files it away. A draft can't be paused or archived (the ad platform does that only for reviewed ads): remove it instead.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      ...AD_PROPERTIES,
+      action: {
+        type: "string",
+        enum: ["pause", "resume", "archive", "remove"],
+        description: "Default remove"
+      },
+      confirm: {
+        type: "boolean",
+        description: "true only after the user confirmed"
+      }
+    },
+    required: ["campaign_id", "creative_urn", "confirm"]
+  }
+};
+
+export const AdsSendTestSchema = z.object(adSchema);
+
+export async function handleAdsSendTest(
+  client: LetterboxClient,
+  args: z.infer<typeof AdsSendTestSchema>
+): Promise<string> {
+  return writeAd(
+    client,
+    "post",
+    `${adPath(args.campaign_id, args.creative_urn)}/test`,
+    withoutUndefined({ ad_account_urn: args.ad_account_urn })
+  );
+}
+
+export const adsSendTestTool = {
+  name: "ads_send_test",
+  description:
+    "Send a test of a draft message or conversation ad, to preview it before turning the campaign on. The ad platform sends it only to the person who linked the ad account to Letterdrop (`sent_to` names them), in their inbox on the professional network, from the ad's sender with the personalization filled in for them; it can't go to anyone else. Tell the user who will get it before calling. Drafts only.",
+  inputSchema: {
+    type: "object",
+    properties: AD_PROPERTIES,
+    required: ["campaign_id", "creative_urn"]
   }
 };

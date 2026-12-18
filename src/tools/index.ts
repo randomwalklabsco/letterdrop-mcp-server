@@ -139,7 +139,16 @@ import {
   AdsAddAdSchema,
   adsUpdateCampaignTool,
   handleAdsUpdateCampaign,
-  AdsUpdateCampaignSchema
+  AdsUpdateCampaignSchema,
+  adsUpdateAdTool,
+  handleAdsUpdateAd,
+  AdsUpdateAdSchema,
+  adsRemoveAdTool,
+  handleAdsRemoveAd,
+  AdsRemoveAdSchema,
+  adsSendTestTool,
+  handleAdsSendTest,
+  AdsSendTestSchema
 } from "./ads.js";
 
 /**
@@ -203,7 +212,10 @@ const toolTitles: Record<string, string> = {
   ads_sync_audience: "Sync Ads Audience",
   ads_create_campaign: "Create Ads Campaign",
   ads_add_ad: "Add an Ad",
-  ads_update_campaign: "Update Ads Campaign"
+  ads_update_campaign: "Update Ads Campaign",
+  ads_update_ad: "Update an Ad",
+  ads_remove_ad: "Pause or Remove an Ad",
+  ads_send_test: "Send a Test of an Ad"
 };
 
 /**
@@ -223,7 +235,10 @@ export const destructiveToolNames = new Set<string>([
   // whoever set it.
   "update_account",
   // Changes a live budget, or turns a campaign on (spends money) or off.
-  "ads_update_campaign"
+  "ads_update_campaign",
+  // Replaces a live ad, or pauses, resumes or removes one.
+  "ads_update_ad",
+  "ads_remove_ad"
 ]);
 
 /**
@@ -245,7 +260,9 @@ const idempotentWriteToolNames = new Set<string>([
   // A rerun leaves what exists alone; a repeated update sets the same budget
   // or status.
   "ads_sync_audience",
-  "ads_update_campaign"
+  "ads_update_campaign",
+  // Setting the same status again changes nothing.
+  "ads_remove_ad"
 ]);
 
 // Tools whose results come from outside the caller's workspace,
@@ -257,7 +274,10 @@ export const openWorldToolNames = new Set<string>([
   "ads_sync_audience",
   "ads_create_campaign",
   "ads_add_ad",
-  "ads_update_campaign"
+  "ads_update_campaign",
+  "ads_update_ad",
+  "ads_remove_ad",
+  "ads_send_test"
 ]);
 
 export interface ToolAnnotations {
@@ -337,7 +357,10 @@ const baseTools = [
   adsSyncAudienceTool,
   adsCreateCampaignTool,
   adsAddAdTool,
-  adsUpdateCampaignTool
+  adsUpdateCampaignTool,
+  adsUpdateAdTool,
+  adsRemoveAdTool,
+  adsSendTestTool
 ];
 
 // Export all tool definitions
@@ -374,7 +397,10 @@ export const toolHandlers = {
   ads_sync_audience: handleAdsSyncAudience,
   ads_create_campaign: handleAdsCreateCampaign,
   ads_add_ad: handleAdsAddAd,
-  ads_update_campaign: handleAdsUpdateCampaign
+  ads_update_campaign: handleAdsUpdateCampaign,
+  ads_update_ad: handleAdsUpdateAd,
+  ads_remove_ad: handleAdsRemoveAd,
+  ads_send_test: handleAdsSendTest
 };
 
 // Export all schemas
@@ -408,5 +434,8 @@ export const toolSchemas = {
   ads_sync_audience: AdsSyncAudienceSchema,
   ads_create_campaign: AdsCreateCampaignSchema,
   ads_add_ad: AdsAddAdSchema,
-  ads_update_campaign: AdsUpdateCampaignSchema
+  ads_update_campaign: AdsUpdateCampaignSchema,
+  ads_update_ad: AdsUpdateAdSchema,
+  ads_remove_ad: AdsRemoveAdSchema,
+  ads_send_test: AdsSendTestSchema
 };
