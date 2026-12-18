@@ -259,7 +259,10 @@ export class LetterboxClient {
   /** GET /ads/status: the connection, audiences, campaigns and senders. */
   async getAdsStatus(
     adAccountUrn?: string,
-    { includeSenders = false }: { includeSenders?: boolean } = {}
+    {
+      includeSenders = false,
+      includeAds = false
+    }: { includeSenders?: boolean; includeAds?: boolean } = {}
   ): Promise<Row> {
     const envelope = await this.getApiV2<ApiV2Envelope<Row>>("/ads/status", [
       ...(adAccountUrn
@@ -267,7 +270,8 @@ export class LetterboxClient {
         : []),
       ...(includeSenders
         ? [["include_senders", "true"] as [string, string]]
-        : [])
+        : []),
+      ...(includeAds ? [["include_ads", "true"] as [string, string]] : [])
     ]);
     return this.dataOf(envelope, "Ads status");
   }

@@ -25,6 +25,8 @@ test("ads_status reads /ads/status for the named ad account", async () => {
   assert.deepEqual(queryOf(calls[0]), { ad_account_urn: [ACCOUNT] });
   await toolHandlers.ads_status(client, { include_senders: true });
   assert.deepEqual(queryOf(calls[1]), { include_senders: ["true"] });
+  await toolHandlers.ads_status(client, { include_ads: true });
+  assert.deepEqual(queryOf(calls[2]), { include_ads: ["true"] });
 });
 
 test("ads_sync_audience posts only what was given", async () => {
@@ -279,6 +281,53 @@ test("against an older Letterdrop API: sender is dropped, message.sender asked f
       { type: "message", daily_budget: 1, sender: "Jane Doe" }
     ),
     /daily_budget: too small/
+  );
+});
+
+test("ads_status answers without ads when the API doesn't know include_ads yet", async () => {
+  const calls = [];
+  const client = {
+    getAdsStatus: async (urn, options) => {
+      calls.push(options);
+      if (options.includeAds) {
+        throw new Error(
+          "Validation failed: unrecognized parameter(s): include_ads"
+        );
+      }
+      return { connection: { campaigns_allowed: true }, campaigns: [] };
+    }
+  };
+  const text = await toolHandlers.ads_status(client, { include_ads: true });
+  assert.deepEqual(JSON.parse(text), {
+    connection: { campaigns_allowed: true },
+    campaigns: [],
+    ads_note:
+      "Listing ads isn't available from this Letterdrop version yet; the rest of the status is complete."
+  });
+  assert.deepEqual(calls, [
+    { includeSenders: false, includeAds: true },
+    { includeSenders: false }
+  ]);
+});
+
+test("ads_status passes other errors through", async () => {
+  const client = {
+    getAdsStatus: async () => {
+      throw new Error("unrecognized parameter(s): include_ads");
+    }
+  };
+  await assert.rejects(
+    toolHandlers.ads_status(client, {}),
+    /unrecognized parameter/
+  );
+  const failing = {
+    getAdsStatus: async () => {
+      throw new Error("LinkedIn Ads isn't connected");
+    }
+  };
+  await assert.rejects(
+    toolHandlers.ads_status(failing, { include_ads: true }),
+    /isn't connected/
   );
 });
 
