@@ -1,4 +1,4 @@
-// GET-10991 — the attribution labels were renamed to the names customers
+// The attribution labels were renamed to the names customers
 // read (direct_reply -> sourced_direct, driven -> sourced_inbound, assisted ->
 // influenced, detected -> spotted_early, competitive_deal -> heads_up). Mirror
 // of LEGACY_ATTRIBUTION_LABELS in letterbox

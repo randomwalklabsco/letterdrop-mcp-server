@@ -6,7 +6,7 @@ import {
   LetterboxClient
 } from "../dist/client/letterbox-client.js";
 
-// GET-10991 — /api/v2 answers in the pre-rename attribution labels unless the
+// /api/v2 answers in the pre-rename attribution labels unless the
 // caller asks for the current ones, so every client must send this header.
 test("the client asks the API for the current attribution labels", () => {
   const client = new LetterboxClient({

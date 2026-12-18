@@ -248,7 +248,7 @@ const idempotentWriteToolNames = new Set<string>([
   "ads_update_campaign"
 ]);
 
-// Tools whose results come from outside the caller's workspace (GET-11021),
+// Tools whose results come from outside the caller's workspace,
 // or that act outside it (the customer's ad account).
 export const openWorldToolNames = new Set<string>([
   "get_public_profile",

@@ -21,7 +21,7 @@ const adAccountUrn = z
   .string()
   .optional()
   .describe(
-    "urn:li:sponsoredAccount:<id>. Default: the workspace's default ad account."
+    "The ad account ID from ads_status. Default: the workspace's default ad account."
   );
 const audience = z
   .enum(["sell_now", "marketing"])
@@ -31,7 +31,7 @@ const audience = z
 const AD_ACCOUNT_PROPERTY = {
   type: "string",
   description:
-    "The ad account, urn:li:sponsoredAccount:<id>, from ads_status. Default: the workspace's default ad account."
+    "The ad account ID from ads_status. Default: the workspace's default ad account."
 };
 const AUDIENCE_PROPERTY = {
   type: "string",
@@ -192,6 +192,69 @@ export const adsSyncAudienceTool = {
 const CONVERSATION_UNAVAILABLE =
   "Conversation ads aren't available from this Letterdrop version yet. Use a message campaign (one message with a lead form) instead, or try again after the next Letterdrop update.";
 
+// The ad platform's standard seniority and job function IDs. Tools take the
+// names, so no platform-specific ID format appears in a tool description.
+export const SENIORITY_IDS: Record<string, number> = {
+  Unpaid: 1,
+  Training: 2,
+  Entry: 3,
+  Senior: 4,
+  Manager: 5,
+  Director: 6,
+  VP: 7,
+  CXO: 8,
+  Partner: 9,
+  Owner: 10
+};
+export const JOB_FUNCTION_IDS: Record<string, number> = {
+  Accounting: 1,
+  Administrative: 2,
+  "Arts and Design": 3,
+  "Business Development": 4,
+  "Community and Social Services": 5,
+  Consulting: 6,
+  Education: 7,
+  Engineering: 8,
+  Entrepreneurship: 9,
+  Finance: 10,
+  "Healthcare Services": 11,
+  "Human Resources": 12,
+  "Information Technology": 13,
+  Legal: 14,
+  Marketing: 15,
+  "Media and Communication": 16,
+  "Military and Protective Services": 17,
+  Operations: 18,
+  "Product Management": 19,
+  "Program and Project Management": 20,
+  Purchasing: 21,
+  "Quality Assurance": 22,
+  "Real Estate": 23,
+  Research: 24,
+  Sales: 25,
+  "Customer Success and Support": 26
+};
+const PLATFORM_ID_PREFIX = "urn:li";
+
+/**
+ * Names (any case) become the ad platform's IDs; anything else, such as an ID
+ * the caller already has, is passed through unchanged.
+ */
+export function toPlatformTargetingIds(
+  values: string[] | undefined,
+  idsByName: Record<string, number>,
+  facet: "seniority" | "function"
+): string[] | undefined {
+  if (!values) return values;
+  const idsByLowerName = new Map(
+    Object.entries(idsByName).map(([name, id]) => [name.toLowerCase(), id])
+  );
+  return values.map((value) => {
+    const id = idsByLowerName.get(value.trim().toLowerCase());
+    return id === undefined ? value : `${PLATFORM_ID_PREFIX}:${facet}:${id}`;
+  });
+}
+
 export const AdsCreateCampaignSchema = z.object({
   ad_account_urn: adAccountUrn,
   type: z.enum(["display", "message", "conversation"]),
@@ -209,7 +272,19 @@ export async function handleAdsCreateCampaign(
   client: LetterboxClient,
   args: z.infer<typeof AdsCreateCampaignSchema>
 ): Promise<string> {
-  const body = withoutUndefined({ ...args });
+  const body = withoutUndefined({
+    ...args,
+    seniorities: toPlatformTargetingIds(
+      args.seniorities,
+      SENIORITY_IDS,
+      "seniority"
+    ),
+    job_functions: toPlatformTargetingIds(
+      args.job_functions,
+      JOB_FUNCTION_IDS,
+      "function"
+    )
+  });
   try {
     return json(await client.writeAdsApiV2("post", "/ads/campaigns", body));
   } catch (error) {
@@ -273,7 +348,7 @@ export const adsCreateCampaignTool = {
       sender: {
         type: "string",
         description:
-          "message and conversation only: who the ads come from, as the user named them: their name, profile link, or urn:li:person:<id>. Checked with the ad platform; the response says whether they're approved."
+          "message and conversation only: who the ads come from, as the user named them: their name, profile link, or the ad platform's member ID. Checked with the ad platform; the response says whether they're approved."
       },
       daily_budget: {
         type: "number",
@@ -282,19 +357,18 @@ export const adsCreateCampaignTool = {
       seniorities: {
         type: "array",
         items: { type: "string" },
-        description:
-          "Seniority URNs to narrow to, e.g. urn:li:seniority:6 (Director), urn:li:seniority:7 (VP), urn:li:seniority:8 (CXO)."
+        description: `Seniority levels to narrow to, by name: ${Object.keys(SENIORITY_IDS).join(", ")}.`
       },
       job_functions: {
         type: "array",
         items: { type: "string" },
-        description: "Job function URNs, urn:li:function:<id>."
+        description: `Job functions to narrow to, by name: ${Object.keys(JOB_FUNCTION_IDS).join(", ")}.`
       },
       locations: {
         type: "array",
         items: { type: "string" },
         description:
-          "Location URNs, urn:li:geo:<id>. Default United States (urn:li:geo:103644278)."
+          "Location IDs from the ad platform's targeting, passed as given. Default: United States."
       }
     },
     required: ["type", "daily_budget"]
@@ -465,7 +539,7 @@ export const adsAddAdTool = {
           sender: {
             type: "string",
             description:
-              "Who the message comes from, as the user named them: their name, profile link, or urn:li:person:<id>. Default: the sender named in ads_create_campaign. Looked up in the senders of the ad account's message ads first, then its members."
+              "Who the message comes from, as the user named them: their name, profile link, or the ad platform's member ID. Default: the sender named in ads_create_campaign. Looked up in the senders of the ad account's message ads first, then its members."
           },
           subject: {
             type: "string",
