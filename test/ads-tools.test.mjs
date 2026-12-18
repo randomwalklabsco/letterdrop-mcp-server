@@ -283,3 +283,50 @@ test("against an older Letterdrop API: sender is dropped, message.sender asked f
     /daily_budget: too small/
   );
 });
+
+test("ads_status answers without ads when the API doesn't know include_ads yet", async () => {
+  const calls = [];
+  const client = {
+    getAdsStatus: async (urn, options) => {
+      calls.push(options);
+      if (options.includeAds) {
+        throw new Error(
+          "Validation failed: unrecognized parameter(s): include_ads"
+        );
+      }
+      return { connection: { campaigns_allowed: true }, campaigns: [] };
+    }
+  };
+  const text = await toolHandlers.ads_status(client, { include_ads: true });
+  assert.deepEqual(JSON.parse(text), {
+    connection: { campaigns_allowed: true },
+    campaigns: [],
+    ads_note:
+      "Listing ads isn't available from this Letterdrop version yet; the rest of the status is complete."
+  });
+  assert.deepEqual(calls, [
+    { includeSenders: false, includeAds: true },
+    { includeSenders: false }
+  ]);
+});
+
+test("ads_status passes other errors through", async () => {
+  const client = {
+    getAdsStatus: async () => {
+      throw new Error("unrecognized parameter(s): include_ads");
+    }
+  };
+  await assert.rejects(
+    toolHandlers.ads_status(client, {}),
+    /unrecognized parameter/
+  );
+  const failing = {
+    getAdsStatus: async () => {
+      throw new Error("LinkedIn Ads isn't connected");
+    }
+  };
+  await assert.rejects(
+    toolHandlers.ads_status(failing, { include_ads: true }),
+    /isn't connected/
+  );
+});

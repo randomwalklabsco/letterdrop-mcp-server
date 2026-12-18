@@ -54,16 +54,36 @@ export const AdsStatusSchema = z.object({
   include_ads: z.boolean().optional()
 });
 
+const ADS_LIST_UNAVAILABLE =
+  "Listing ads isn't available from this Letterdrop version yet; the rest of the status is complete.";
+
 export async function handleAdsStatus(
   client: LetterboxClient,
   args: z.infer<typeof AdsStatusSchema>
 ): Promise<string> {
-  return json(
-    await client.getAdsStatus(args.ad_account_urn, {
-      includeSenders: args.include_senders === true,
-      ...(args.include_ads === true ? { includeAds: true } : {})
-    })
-  );
+  const includeSenders = args.include_senders === true;
+  try {
+    return json(
+      await client.getAdsStatus(args.ad_account_urn, {
+        includeSenders,
+        ...(args.include_ads === true ? { includeAds: true } : {})
+      })
+    );
+  } catch (error) {
+    // An older Letterdrop API refuses include_ads: answer without the ads.
+    if (
+      args.include_ads !== true ||
+      !/unrecognized parameter\(s\):[^;]*\binclude_ads\b/.test(
+        errorMessage(error)
+      )
+    ) {
+      throw error;
+    }
+    const status = await client.getAdsStatus(args.ad_account_urn, {
+      includeSenders
+    });
+    return json({ ...status, ads_note: ADS_LIST_UNAVAILABLE });
+  }
 }
 
 export const adsStatusTool = {
