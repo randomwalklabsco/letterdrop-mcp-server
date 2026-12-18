@@ -45,7 +45,10 @@ const EXPECTED_TOOL_NAMES = [
   "ads_sync_audience",
   "ads_create_campaign",
   "ads_add_ad",
-  "ads_update_campaign"
+  "ads_update_campaign",
+  "ads_update_ad",
+  "ads_remove_ad",
+  "ads_send_test"
 ];
 
 const WRITE_TOOL_NAMES = [
@@ -58,7 +61,10 @@ const WRITE_TOOL_NAMES = [
   "ads_sync_audience",
   "ads_create_campaign",
   "ads_add_ad",
-  "ads_update_campaign"
+  "ads_update_campaign",
+  "ads_update_ad",
+  "ads_remove_ad",
+  "ads_send_test"
 ];
 
 const DESTRUCTIVE_TOOL_NAMES = [
@@ -66,7 +72,9 @@ const DESTRUCTIVE_TOOL_NAMES = [
   "remove_target_accounts",
   "update_knowledge_base_buyer_filters",
   "update_knowledge_base_company_context",
-  "ads_update_campaign"
+  "ads_update_campaign",
+  "ads_update_ad",
+  "ads_remove_ad"
 ];
 
 const namesOf = (toolList) => toolList.map((tool) => tool.name);
@@ -136,7 +144,10 @@ const NON_IDEMPOTENT_TOOL_NAMES = [
   "update_account",
   // Each call creates another campaign or ad.
   "ads_create_campaign",
-  "ads_add_ad"
+  "ads_add_ad",
+  // A replacement makes another ad; a test sends another message.
+  "ads_update_ad",
+  "ads_send_test"
 ];
 
 test("every read is idempotent, and so is every write that repeats to no effect", () => {
