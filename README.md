@@ -56,9 +56,12 @@ Every tool is a thin layer over the published [Letterdrop API v2](https://docs.l
 | `ads_sync_audience`                     | write  | `POST /ads/audience`                                                                             | Uploads the account list and the exclusion list (company names and domains, no people) to the ad account.               |
 | `ads_create_campaign`                   | write  | `POST /ads/campaigns`                                                                            | Creates a draft campaign (image, message or conversation ad) aimed at the Letterdrop account list. Spends nothing.      |
 | `ads_add_ad`                            | write  | `POST /ads/campaigns/{id}/ads`                                                                   | Adds a draft ad to that campaign, with a lead form when it has one. Spends nothing.                                     |
-| `ads_update_campaign`                   | write  | `PATCH /ads/campaigns/{id}`                                                                      | Changes a campaign's daily budget, or turns it on (starts spending, after the user confirms) or off.                    |
+| `ads_update_campaign`                   | write  | `PATCH /ads/campaigns/{id}`                                                                      | Changes a campaign's daily budget, bid or dates, or turns it on (starts spending, after the user confirms) or off.      |
+| `ads_update_ad`                         | write  | `PATCH /ads/campaigns/{id}/ads/{ad_id}`                                                          | Changes a message ad's text, sender or form button; an ad past draft is replaced (after the user confirms).             |
+| `ads_remove_ad`                         | write  | `POST /ads/campaigns/{id}/ads/{ad_id}/status`                                                    | Pauses, resumes, archives or removes one ad, after the user confirms.                                                   |
+| `ads_send_test`                         | write  | `POST /ads/campaigns/{id}/ads/{ad_id}/test`                                                      | Sends a test of a draft message ad to the person who linked the ad account.                                             |
 
-Every tool carries a `title` and the `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` annotations. `openWorldHint` is true on `get_public_profile`, which reads public data about a person the caller names, and on the `ads_*` tools, which act in the customer's connected ad account; every other tool acts only on the caller's own Letterdrop workspace. `update_account`, `remove_target_accounts`, the two Knowledge Base updates and `ads_update_campaign` are marked destructive, because they remove or replace stored data (a claim can replace a teammate's claim) or start and stop ad spend.
+Every tool carries a `title` and the `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` annotations. `openWorldHint` is true on `get_public_profile`, which reads public data about a person the caller names, and on the `ads_*` tools, which act in the customer's connected ad account; every other tool acts only on the caller's own Letterdrop workspace. `update_account`, `remove_target_accounts`, the two Knowledge Base updates, `ads_update_campaign`, `ads_update_ad` and `ads_remove_ad` are marked destructive, because they remove or replace stored data (a claim can replace a teammate's claim), start and stop ad spend, or replace and remove ads.
 
 The server also publishes one prompt and one resource (`letterdrop://guides/orchestration-playbook`) explaining how to use these tools together.
 
@@ -166,7 +169,7 @@ Clients authenticate with OAuth 2.1 (authorization code + PKCE S256, dynamic cli
 Scopes:
 
 - `mcp.read`: every read tool
-- `mcp.write`: also allows the write tools (`update_account`, `add_target_accounts`, `remove_target_accounts`, `update_knowledge_base_buyer_filters`, `update_knowledge_base_company_context`, `set_active_workspace`, `ads_sync_audience`, `ads_create_campaign`, `ads_add_ad`, `ads_update_campaign`)
+- `mcp.write`: also allows the write tools (`update_account`, `add_target_accounts`, `remove_target_accounts`, `update_knowledge_base_buyer_filters`, `update_knowledge_base_company_context`, `set_active_workspace`, `ads_sync_audience`, `ads_create_campaign`, `ads_add_ad`, `ads_update_campaign`, `ads_update_ad`, `ads_remove_ad`, `ads_send_test`)
 
 A read-only grant never sees the write tools in `tools/list`, and a call is refused if made anyway. The Letterdrop API also checks scope on every request, and that API check is the real authorization.
 

@@ -942,7 +942,7 @@ const AD_PROPERTIES = {
   creative_urn: {
     type: "string",
     description:
-      "The ad, urn:li:sponsoredCreative:<id>, from ads_add_ad or ads_status with include_ads."
+      "The ad's ID (`creative_urn`) from ads_add_ad or ads_status with include_ads."
   }
 };
 const adSchema = {
@@ -1037,7 +1037,7 @@ export const adsUpdateAdTool = {
       sender: {
         type: "string",
         description:
-          "New sender: name, profile link or urn:li:person:<id>; must be approved for the ad account"
+          "New sender: name or profile link; must be approved for the ad account"
       },
       form_button: {
         type: "string",
