@@ -33,6 +33,7 @@ test("the three ad tools are registered as writes in the ad account", () => {
   assert.deepEqual(byName.ads_remove_ad.inputSchema.required, [
     "campaign_id",
     "creative_urn",
+    "action",
     "confirm"
   ]);
 });
@@ -47,6 +48,7 @@ test("each ad tool writes to its path with only what was given", async () => {
   await toolHandlers.ads_remove_ad(client, {
     campaign_id: "42",
     creative_urn: AD,
+    action: "remove",
     confirm: true
   });
   await toolHandlers.ads_remove_ad(client, {
@@ -68,6 +70,15 @@ test("each ad tool writes to its path with only what was given", async () => {
   assert.equal(
     toolSchemas.ads_remove_ad.safeParse({ campaign_id: "42", creative_urn: AD })
       .success,
+    false
+  );
+  // No action means no guess: "remove" can't be undone.
+  assert.equal(
+    toolSchemas.ads_remove_ad.safeParse({
+      campaign_id: "42",
+      creative_urn: AD,
+      confirm: true
+    }).success,
     false
   );
 });

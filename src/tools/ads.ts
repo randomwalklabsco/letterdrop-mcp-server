@@ -983,7 +983,22 @@ export const AdsUpdateAdSchema = z.object({
   call_to_action: z.string().optional(),
   footer: z.string().optional(),
   sender: z.string().optional(),
-  form_button: z.string().optional(),
+  form_button: z
+    .enum([
+      "LEARN_MORE",
+      "DOWNLOAD",
+      "SIGN_UP",
+      "REGISTER",
+      "REQUEST_DEMO",
+      "SUBSCRIBE",
+      "APPLY",
+      "JOIN",
+      "ATTEND",
+      "UNLOCK_FULL_DOCUMENT",
+      "VIEW_QUOTE",
+      "SEE_MORE"
+    ])
+    .optional(),
   confirm: z.boolean().optional()
 });
 
@@ -1026,7 +1041,21 @@ export const adsUpdateAdTool = {
       },
       form_button: {
         type: "string",
-        description: "New lead form button label, e.g. REQUEST_DEMO"
+        enum: [
+          "LEARN_MORE",
+          "DOWNLOAD",
+          "SIGN_UP",
+          "REGISTER",
+          "REQUEST_DEMO",
+          "SUBSCRIBE",
+          "APPLY",
+          "JOIN",
+          "ATTEND",
+          "UNLOCK_FULL_DOCUMENT",
+          "VIEW_QUOTE",
+          "SEE_MORE"
+        ],
+        description: "New lead form button label"
       },
       confirm: {
         type: "boolean",
@@ -1039,7 +1068,7 @@ export const adsUpdateAdTool = {
 
 export const AdsRemoveAdSchema = z.object({
   ...adSchema,
-  action: z.enum(["pause", "resume", "archive", "remove"]).optional(),
+  action: z.enum(["pause", "resume", "archive", "remove"]),
   confirm: z.boolean()
 });
 
@@ -1053,7 +1082,7 @@ export async function handleAdsRemoveAd(
     `${adPath(args.campaign_id, args.creative_urn)}/status`,
     withoutUndefined({
       ad_account_urn: args.ad_account_urn,
-      action: args.action || "remove",
+      action: args.action,
       confirm: args.confirm
     })
   );
@@ -1062,7 +1091,7 @@ export async function handleAdsRemoveAd(
 export const adsRemoveAdTool = {
   name: "ads_remove_ad",
   description:
-    "Pause, resume, archive or remove one ad (`action`, default remove). Ask the user to confirm first, then send confirm: true. remove deletes a draft outright; any other ad stops serving and stays only in the ad platform's reporting. pause stops a live ad; resume turns it back on and spends; archive files it away. A draft can't be paused or archived (the ad platform does that only for reviewed ads): remove it instead.",
+    "Pause, resume, archive or remove one ad (`action`, required: say which the user asked for). Ask the user to confirm first, then send confirm: true. remove deletes a draft outright; any other ad stops serving and stays only in the ad platform's reporting. pause stops a live ad; resume turns it back on and spends; archive files it away. A draft can't be paused or archived (the ad platform does that only for reviewed ads): remove it instead.",
   inputSchema: {
     type: "object",
     properties: {
@@ -1070,14 +1099,14 @@ export const adsRemoveAdTool = {
       action: {
         type: "string",
         enum: ["pause", "resume", "archive", "remove"],
-        description: "Default remove"
+        description: "remove can't be undone"
       },
       confirm: {
         type: "boolean",
         description: "true only after the user confirmed"
       }
     },
-    required: ["campaign_id", "creative_urn", "confirm"]
+    required: ["campaign_id", "creative_urn", "action", "confirm"]
   }
 };
 
@@ -1098,7 +1127,7 @@ export async function handleAdsSendTest(
 export const adsSendTestTool = {
   name: "ads_send_test",
   description:
-    "Send a test of a draft message or conversation ad, to preview it before turning the campaign on. The ad platform sends it only to the person who linked the ad account to Letterdrop (`sent_to` names them), in their inbox on the professional network, from the ad's sender with the personalization filled in for them; it can't go to anyone else. Tell the user who will get it before calling. Drafts only.",
+    "Send a test of a draft message ad (not a conversation ad: preview those in the ad platform's campaign manager), to preview it before turning the campaign on. The ad platform sends it only to the person who linked the ad account to Letterdrop (`sent_to` names them), in their inbox on the professional network, from the ad's sender with the personalization filled in for them; it can't go to anyone else. Tell the user who will get it before calling. Drafts only.",
   inputSchema: {
     type: "object",
     properties: AD_PROPERTIES,
