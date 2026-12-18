@@ -206,3 +206,10 @@ test("ads_update_ad passes a new form, conversation or display through and says 
   const send = tools.find((t) => t.name === "ads_send_test");
   assert.match(send.description, /message or conversation ad/);
 });
+
+test("ad tools say how to save an edit in the ad platform's campaign manager", () => {
+  for (const name of ["ads_add_ad", "ads_update_ad"]) {
+    const tool = tools.find((t) => t.name === name);
+    assert.match(tool.description, /landing page URL box/, name);
+  }
+});
