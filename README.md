@@ -11,6 +11,7 @@ Use it to:
 - Build audiences: export an ad audience or contact list as a CSV link.
 - Manage targeting: target accounts, buyer filters and your company description.
 - See engagement with your own team's content, and how a lead moved through a workflow.
+- Run ads: sync your account lists to your connected ad account, create draft campaigns and ads, turn them on or off, and report their results.
 
 Signals support prioritization; they don't guarantee a live deal or purchase.
 
@@ -50,8 +51,14 @@ Every tool is a thin layer over the published [Letterdrop API v2](https://docs.l
 | `get_public_profile`                    | read   | `GET /public-profiles/lookup`                                                                    | Anyone's public profile from their profile URL, and their content from the last 90 days.                                |
 | `list_workspaces`                       | read   | `GET /workspaces`                                                                                | The workspaces this sign-in can see, with the active one flagged.                                                       |
 | `set_active_workspace`                  | write  | `PUT /workspaces/active`                                                                         | Switches which workspace the other tools read, without signing in again.                                                |
+| `ads_status`                            | read   | `GET /ads/status`                                                                                | Where the ads setup stands: the linked ad account, audiences, campaigns and what blocks a new campaign.                 |
+| `ads_results`                           | read   | `GET /ads/results`                                                                               | Spend, impressions, clicks and leads for the Letterdrop campaigns, per campaign and in total.                           |
+| `ads_sync_audience`                     | write  | `POST /ads/audience`                                                                             | Uploads the account list and the exclusion list (company names and domains, no people) to the ad account.               |
+| `ads_create_campaign`                   | write  | `POST /ads/campaigns`                                                                            | Creates a draft campaign (image, message or conversation ad) aimed at the Letterdrop account list. Spends nothing.      |
+| `ads_add_ad`                            | write  | `POST /ads/campaigns/{id}/ads`                                                                   | Adds a draft ad to that campaign, with a lead form when it has one. Spends nothing.                                     |
+| `ads_update_campaign`                   | write  | `PATCH /ads/campaigns/{id}`                                                                      | Changes a campaign's daily budget, or turns it on (starts spending, after the user confirms) or off.                    |
 
-Every tool carries a `title` and the `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` annotations. `openWorldHint` is false on every tool but `get_public_profile`: the others act only on the caller's own Letterdrop workspace, while `get_public_profile` reads public data about a person the caller names. `update_account`, `remove_target_accounts` and the two Knowledge Base updates are marked destructive, because they remove or replace stored data (a claim can replace a teammate's claim).
+Every tool carries a `title` and the `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` annotations. `openWorldHint` is true on `get_public_profile`, which reads public data about a person the caller names, and on the `ads_*` tools, which act in the customer's connected ad account; every other tool acts only on the caller's own Letterdrop workspace. `update_account`, `remove_target_accounts`, the two Knowledge Base updates and `ads_update_campaign` are marked destructive, because they remove or replace stored data (a claim can replace a teammate's claim) or start and stop ad spend.
 
 The server also publishes one prompt and one resource (`letterdrop://guides/orchestration-playbook`) explaining how to use these tools together.
 
@@ -59,63 +66,86 @@ The server also publishes one prompt and one resource (`letterdrop://guides/orch
 
 ### What it returns
 
-Business contact details, for people at the accounts in your workspace: name,
-job title, employer, company domain, public professional profile link, email
-(consumer mailboxes such as Gmail are filtered out) and phone number as provided
-by business-contact data providers (it may be a mobile number). The audience
-export does not offer contact lists for now. Locations are the company's
-headquarters city and country, never a person's own. It also returns your own
-CRM records and your teammates' names and work email addresses.
+We return professional business-contact information associated with accounts
+in the authorized workspace: name, job title, employer, company domain, public
+professional profile URL, work email, and business or direct-dial phone when
+available. We filter out consumer email domains such as Gmail. Location
+information is limited to company headquarters city and country. We also
+return the customer's own connected CRM records and its teammates' names and
+work email addresses.
 
-`get_public_profile` also returns, for one profile URL the user supplies, that
-person's public professional profile (name, title, about, job history,
-education, skills, interests, projects, audience size, photo) and their public
-professional content from the last 90 days. It works for people outside the
-workspace too, and is read on request, one person at a time.
+For activity involving our customer's team (`get_activity_leads`), we return
+the interaction type and date, the content URL, the teammate or company page the
+activity was directed at, and the text the person wrote when present. For a
+workflow run (`get_workflow_lead_execution`), we return each step's outcome and
+the person's professional business-contact details; workflow step details do
+not include email addresses or phone numbers.
 
-It never returns dates of birth, home addresses or a person's location. It does not look up new contact
-details, contact anyone, or send email, messages or sequences.
+We do not collect home addresses, personal contact details, financial
+information, government identifiers, or information about a person's private
+life. We do not collect or infer sensitive categories such as health,
+religion, political opinions, or trade-union membership; if we receive that
+kind of information accidentally, we remove it. The MCP connector reads and
+updates Letterdrop data in your workspace. It does not send email, direct
+messages or sequences. Its ads tools work in the ad account you connect to
+Letterdrop: they upload company lists (names and domains, no people), create
+draft campaigns and ads, including message ads that the ad platform delivers
+to people at the targeted companies, and turn campaigns on or off. A campaign
+spends nothing until you confirm turning it on.
 
 ### Where the data comes from
 
-1. **Public business-context signals.** Public interactions on professional
-   social networks that are directed at a competitor's company or its
-   employees: a public reaction or comment on their post, a follow, or a
-   connection. Letterdrop records the signal type, the competitor, the date and
-   the person's public job title and employer — enough to tell that a company
-   may be evaluating a competitor. It does not read private messages, track
-   anyone off-platform or across the web, or collect anything outside a
-   professional context.
-2. **Public professional profiles and content.** For `get_public_profile`
-   only: what a person has made public on their professional profile, and
-   the content they published, shared or commented on publicly.
-3. **Your own CRM.** Accounts, contacts, deals and activity your workspace has
-   connected.
-4. **Business-contact data providers.** Business email and phone for a
-   contact, sourced from [DATA PROVIDERS].
+1. We build account-level signals from public business information that may
+   indicate vendor use or evaluation. Sources include RFPs and procurement
+   documents, 10-Ks, job postings, DNS records, subprocessor lists and
+   data-processing agreements, articles, press releases, news, podcasts, and
+   public social posts indexed by search engines. We use Tavily, Parallel,
+   Exa, and Firecrawl to discover and inspect public pages, and review public
+   job boards such as Greenhouse and Ashby. We score these signals to
+   prioritize accounts; they are probabilistic and do not by themselves prove
+   a purchase is underway.
+2. Your connected CRM. We process the accounts, contacts, deals, and activity
+   your organization chooses to connect. We do not use one customer's CRM data
+   to build records for other customers.
+3. Professional contact information. Our licensed providers are Exa and Blitz.
+   We may use FullEnrich for optional work-email enrichment. We do not use
+   customer CRM data as a source for this market data.
 
-### Legal basis
+### Legal basis, customer-data boundaries, retention, and security
 
-Letterdrop processes this business contact data on the basis of legitimate
-interest in business-to-business sales and marketing (GDPR Art. 6(1)(f) and
-its UK equivalent), limited to professional information and assessed against
-the interests of the people concerned. For data from your CRM, Letterdrop acts
-as your processor and you remain the controller.
+For professional information in our market data, we determine the purposes
+and means of processing and act as controller. We rely on legitimate
+interests under GDPR Article 6(1)(f): operating our market-intelligence
+service and helping customers understand their markets. We have documented a
+balancing assessment and can provide a summary on request. For data a
+customer sends from its CRM or another connected system, that customer
+decides what is shared and why, and we act as processor. We use customer data
+only to provide the service; we do not use it to build records for other
+customers or train models that serve other customers. We retain market data
+while it remains current and useful, check records periodically, and delete
+records we can no longer verify. Connected-system data is retained according
+to the customer's settings, and for 30 days after disconnection. We protect
+data with encryption in transit and at rest, access controls, regular review,
+and independent testing at least annually. We are SOC 2 Type II certified; our
+report and bridge letter are available under NDA, and our DPA and
+subprocessor list are available through our trust center.
 
 ### Notice to the people in this data
 
-The people in this data are not Letterdrop users, so Letterdrop tells them
-directly: it publishes a notice for people whose data it processes (GDPR
-Art. 14) at [NOTICE URL]. The notice explains what is collected, from where,
-why, for how long, and how to object.
+We publish our privacy notice at https://letterdrop.com/privacy. It explains
+the information we handle, its sources and purposes, our retention practices,
+the rights available to people whose professional information appears in our
+market data, and how to contact us. We act as controller for this market
+data; individuals may contact us directly at privacy@letterdrop.com.
 
 ### Opt out and removal
 
-Anyone can ask to be removed. Use [OPT-OUT FORM URL] or email
-[privacy@letterdrop.com]. Letterdrop deletes the person's data from every
-workspace within 30 days and adds them to a suppression list, so they are not
-collected again. Full details are in the
-[privacy policy](https://letterdrop.com/privacy).
+Anyone may request access, correction, deletion, or restriction of their
+professional information, or object to its use, by emailing
+privacy@letterdrop.com. We will remove the record from our market data and
+customer results, notify customers who already received it, and action the
+request within 30 days. Our privacy notice describes this process:
+https://letterdrop.com/privacy.
 
 ## Endpoints
 
@@ -136,7 +166,7 @@ Clients authenticate with OAuth 2.1 (authorization code + PKCE S256, dynamic cli
 Scopes:
 
 - `mcp.read`: every read tool
-- `mcp.write`: also allows the write tools (`update_account`, `add_target_accounts`, `remove_target_accounts`, `update_knowledge_base_buyer_filters`, `update_knowledge_base_company_context`, `set_active_workspace`)
+- `mcp.write`: also allows the write tools (`update_account`, `add_target_accounts`, `remove_target_accounts`, `update_knowledge_base_buyer_filters`, `update_knowledge_base_company_context`, `set_active_workspace`, `ads_sync_audience`, `ads_create_campaign`, `ads_add_ad`, `ads_update_campaign`)
 
 A read-only grant never sees the write tools in `tools/list`, and a call is refused if made anyway. The Letterdrop API also checks scope on every request, and that API check is the real authorization.
 

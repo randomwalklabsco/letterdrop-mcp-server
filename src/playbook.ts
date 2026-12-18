@@ -98,7 +98,7 @@ export const LETTERDROP_ORCHESTRATION_PLAYBOOK = [
 
 Use this playbook when answering questions about which accounts are in a competitor's sales cycle, who at those accounts to reach, what changed, what Letterdrop is worth, and what the CRM says about them.
 
-This connector cannot contact anyone on the workspace's behalf and it cannot create or run outreach sequences. When a user asks for those, say so plainly and hand back the recommendation instead of attempting it. It can read how a workflow treated a person but cannot change a workflow. Its writes stay inside Letterdrop (an account's claim or dismissal, the target account list, the Knowledge Base, and which of the user's workspaces it reads), except the ads tools, which create draft campaigns in the workspace's own ad account.`,
+This connector cannot send email, direct messages or outreach sequences on the workspace's behalf. When a user asks for those, say so plainly and hand back the recommendation instead of attempting it. It can read how a workflow treated a person but cannot change a workflow. Its writes stay inside Letterdrop (an account's claim or dismissal, the target account list, the Knowledge Base, and which of the user's workspaces it reads), except the ads tools, which upload company lists and create draft campaigns and ads (message ads included) in the workspace's own ad account, and turn a campaign on only after the user confirms.`,
   WHAT_TO_DO_SECTION,
   `## Core rules
 

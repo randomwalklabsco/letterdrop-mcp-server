@@ -776,7 +776,7 @@ test("any other failure is an error result without a challenge", () => {
   assert.equal(result.content[0].text, "Error: Rate limited");
 });
 
-// ── GET-10953: activity toward the team, and workflows ────────────────────────────────────
+// ── activity toward the team, and workflows ────────────────────────────────────
 
 test("activity leads are read over v2 with the old argument names", async () => {
   const { client, calls } = fakeLetterbox({
@@ -1062,7 +1062,6 @@ test("the activity and workflow tools are read-only", () => {
   }
 });
 
-// GET-11021
 test("get_public_profile looks up the URL and publishes without the person's own location", async () => {
   const profile = {
     contact_name: "Jane Doe",

@@ -25,7 +25,7 @@ import {
 
 export const API_V2_PREFIX = "/api/v2";
 
-// GET-10991 — opts in to the renamed attribution labels on /api/v2.
+// Opts in to the renamed attribution labels on /api/v2.
 export const ATTRIBUTION_LABELS_HEADER = "X-Letterdrop-Attribution-Labels";
 
 // The competitor reads cost per workspace, not per page, and a cold read of a
@@ -136,7 +136,7 @@ export class LetterboxClient {
   constructor(config: LetterboxConfig) {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
-      // GET-10991 — ask /api/v2 for the renamed attribution labels
+      // Ask /api/v2 for the renamed attribution labels
       // (sourced_direct, ...). Without it the API answers in the old ones for
       // integrations built before the rename.
       [ATTRIBUTION_LABELS_HEADER]: "current"
@@ -522,7 +522,7 @@ export class LetterboxClient {
     return this.dataOf(envelope, "Get workflow");
   }
 
-  // GET-11021: anyone's public profile and recent content, by profile URL.
+  // Anyone's public profile and recent content, by profile URL.
   async lookupPublicProfile(
     query: QueryPairs
   ): Promise<{ public_profile: Row; data_as_of: string | null }> {
