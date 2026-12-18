@@ -191,11 +191,20 @@ export const adsSyncAudienceTool = {
 
 const CONVERSATION_UNAVAILABLE =
   "Conversation ads aren't available from this Letterdrop version yet. Use a message campaign (one message with a lead form) instead, or try again after the next Letterdrop update.";
+const CONVERSATION_GOALS = [
+  "leads",
+  "website_visits",
+  "brand_awareness",
+  "engagement",
+  "website_conversions"
+] as const;
+const GOAL_UNAVAILABLE =
+  "This Letterdrop version makes conversation campaigns with goal leads or website_visits only. Use one of those, or try again after the next Letterdrop update.";
 
 export const AdsCreateCampaignSchema = z.object({
   ad_account_urn: adAccountUrn,
   type: z.enum(["display", "message", "conversation"]),
-  goal: z.enum(["leads", "website_visits"]).optional(),
+  goal: z.enum(CONVERSATION_GOALS).optional(),
   name: z.string().optional(),
   audience,
   sender: z.string().optional(),
@@ -220,6 +229,14 @@ export async function handleAdsCreateCampaign(
       )
     ) {
       throw new Error(CONVERSATION_UNAVAILABLE);
+    }
+    if (
+      args.goal &&
+      /["']leads["'] ?\| ?["']website_visits["'](?! ?\|)/.test(
+        errorMessage(error)
+      )
+    ) {
+      throw new Error(GOAL_UNAVAILABLE);
     }
     // An older Letterdrop API doesn't take sender here: make the campaign
     // without it; ads_add_ad checks the sender instead.
@@ -249,7 +266,7 @@ export async function handleAdsCreateCampaign(
 export const adsCreateCampaignTool = {
   name: "ads_create_campaign",
   description:
-    "Create a DRAFT campaign (an ad set) in the Letterdrop Signals campaign group: display (single-image ad, website visits, automated CPC bidding), message (message ad with a lead form) or conversation (a message with reply buttons, each opening another message, a website or a lead form; `goal` leads needs a lead form button, website_visits allows none). It targets the Letterdrop audience, narrowed by the facets you pass, and always excludes the exclusion list; audience expansion and the Audience Network are off. Refused when the platform counts under 300 members (`audience_too_small`: widen the facets) or the daily budget is under 10. For a message or conversation campaign, ask the user who should send the ads and pass `sender`: the ad platform is asked whether they're approved. `sender.approved: false` means they aren't yet; the draft campaign is still made, and `sender.campaign_manager_url` and `sender.note` give the link to this campaign's ads and the steps to request them: pass those on, then run ads_add_ad once they've approved. The platform's API can't list approved senders or send the request. Nothing spends until ads_update_campaign turns it on. Confirm the budget with the user first.",
+    "Create a DRAFT campaign (an ad set) in the Letterdrop Signals campaign group: display (single-image ad, website visits, automated CPC bidding), message (message ad with a lead form) or conversation (a message with reply buttons, each opening another message, a website or a lead form; `goal` leads needs a lead form button; website_visits, brand_awareness, engagement and website_conversions allow none. Use message for one call to action; conversation for a choice of paths, or a goal other than leads). It targets the Letterdrop audience, narrowed by the facets you pass, and always excludes the exclusion list; audience expansion and the Audience Network are off. Refused when the platform counts under 300 members (`audience_too_small`: widen the facets) or the daily budget is under 10. For a message or conversation campaign, ask the user who should send the ads and pass `sender`: the ad platform is asked whether they're approved. `sender.approved: false` means they aren't yet; the draft campaign is still made, and `sender.campaign_manager_url` and `sender.note` give the link to this campaign's ads and the steps to request them: pass those on, then run ads_add_ad once they've approved. The platform's API can't list approved senders or send the request. Nothing spends until ads_update_campaign turns it on. Confirm the budget with the user first.",
   inputSchema: {
     type: "object",
     properties: {
@@ -261,9 +278,9 @@ export const adsCreateCampaignTool = {
       },
       goal: {
         type: "string",
-        enum: ["leads", "website_visits"],
+        enum: [...CONVERSATION_GOALS],
         description:
-          "conversation only. leads (default): at least one button opens a lead form. website_visits: buttons open only messages and websites. Can't be changed later: ask the user which they want."
+          "conversation only, the campaign's objective. leads (default): at least one button opens a lead form. website_visits, brand_awareness, engagement or website_conversions: buttons open only messages and websites. website_conversions counts the conversions set up for the ad account in the ad platform. Can't be changed later: ask the user which they want."
       },
       name: {
         type: "string",
@@ -347,6 +364,7 @@ const conversationAd = z.object({
       })
     )
     .min(1),
+  first_message: z.string().optional(),
   form: messageAd.shape.form.optional(),
   form_button: z.string().optional()
 });
@@ -391,6 +409,30 @@ export async function handleAdsAddAd(
     ) {
       throw new Error(CONVERSATION_UNAVAILABLE);
     }
+    // An older Letterdrop API takes no first_message: its first message is
+    // the first in the list, so move it there and send the tree again.
+    if (
+      args.conversation?.first_message &&
+      /unrecognized parameter\(s\):[^;]*\bfirst_message\b/.test(
+        errorMessage(error)
+      )
+    ) {
+      const { first_message: first, ...conversation } = args.conversation;
+      const messages = [
+        ...conversation.messages.filter((m) => m.id === first),
+        ...conversation.messages.filter((m) => m.id !== first)
+      ];
+      return json(
+        await client.writeAdsApiV2(
+          "post",
+          `/ads/campaigns/${encodeURIComponent(campaignId)}/ads`,
+          withoutUndefined({
+            ...body,
+            conversation: { ...conversation, messages }
+          })
+        )
+      );
+    }
     // An older Letterdrop API needs message.sender on every message ad.
     if (
       args.message &&
@@ -408,7 +450,7 @@ export async function handleAdsAddAd(
 export const adsAddAdTool = {
   name: "ads_add_ad",
   description:
-    "Add a DRAFT ad to a campaign ads_create_campaign made. display: the image runs as the ad account's company page (needs `image_ads_allowed` and a page role: Super admin, Content admin or Sponsored Content Poster). message: the sender named in ads_create_campaign is used unless you pass another. The lead form needs `privacy_policy_url` and `thank_you_url`: suggest the ones in ads_status `lead_form_links` (or, with none, search the web for the company's privacy policy page), and ask the user to confirm or change them every time; never use a link the user hasn't confirmed. Both must be https pages that load (`invalid_lead_form_link` otherwise). Creates the message, a lead form and the ad. The sender must be approved for the ad account. `sender_not_found` lists the known senders and account members to choose from. `sender_not_approved` gives the campaign's ad-platform link, the steps to request the sender, and `ad_details` the user can fill in there; pass them on to the user. conversation: a tree of messages, the first one shown first; each button opens another message (`next` with its id), a website (`url`) or the lead form (`form`, which then needs `conversation.form`, its links confirmed as above). A goal leads campaign needs at least one form button; website_visits takes none. At most 25 messages (the form counts as one), 500 characters each, 1 to 5 buttons of 35 characters, no loops, every message reached by a button. The whole tree is checked first (`invalid_conversation` lists every problem), and the sender is checked before anything is made. Once made, a conversation can't be changed or deleted on the ad platform: draft the whole tree with the user, show it as an outline, and get their go first; a change means adding a new ad. Only campaigns in the Letterdrop Signals group. Show the user the copy before calling it.",
+    "Add a DRAFT ad to a campaign ads_create_campaign made. display: the image runs as the ad account's company page (needs `image_ads_allowed` and a page role: Super admin, Content admin or Sponsored Content Poster). message: the sender named in ads_create_campaign is used unless you pass another. The lead form needs `privacy_policy_url` and `thank_you_url`: suggest the ones in ads_status `lead_form_links` (or, with none, search the web for the company's privacy policy page), and ask the user to confirm or change them every time; never use a link the user hasn't confirmed. Both must be https pages that load (`invalid_lead_form_link` otherwise). Creates the message, a lead form and the ad. The sender must be approved for the ad account. `sender_not_found` lists the known senders and account members to choose from. `sender_not_approved` gives the campaign's ad-platform link, the steps to request the sender, and `ad_details` the user can fill in there; pass them on to the user. conversation: a tree of messages, starting at `first_message` (default: the first in the list); each button opens another message (`next` with its id), a website (`url`) or the lead form (`form`, which then needs `conversation.form`, its links confirmed as above). A goal leads campaign needs at least one form button; the other goals take none. At most 25 messages (the form counts as one), 500 characters each, 1 to 5 buttons of 25 characters, no loops, every message reached by a button. The ad platform adds a \"Not interested\" button to the first message itself: don't add one. Personalization: %FIRSTNAME% or %FULLNAME% in the subject and message text, none in buttons. The whole tree is checked first (`invalid_conversation` lists every problem), and the sender is checked before anything is made. Once made, a conversation can't be changed or deleted on the ad platform: draft the whole tree with the user, show it as an outline, and get their go first; a change means adding a new ad. Only campaigns in the Letterdrop Signals group. Show the user the copy before calling it.",
   inputSchema: {
     type: "object",
     properties: {
@@ -552,7 +594,7 @@ export const adsAddAdTool = {
           messages: {
             type: "array",
             description:
-              "The first message is shown first. At most 25 with the form counted as one.",
+              "At most 25 with the form counted as one. The first in the list is shown first unless first_message names another.",
             items: {
               type: "object",
               properties: {
@@ -563,7 +605,8 @@ export const adsAddAdTool = {
                 },
                 text: {
                   type: "string",
-                  description: "Message text, 500 characters at most"
+                  description:
+                    "Message text, 500 characters at most. %FIRSTNAME% or %FULLNAME% are filled in."
                 },
                 buttons: {
                   type: "array",
@@ -573,7 +616,8 @@ export const adsAddAdTool = {
                     properties: {
                       text: {
                         type: "string",
-                        description: "Button text, 35 characters at most"
+                        description:
+                          "Button text, 25 characters at most, no personalization"
                       },
                       action: {
                         type: "string",
@@ -597,6 +641,11 @@ export const adsAddAdTool = {
               },
               required: ["id", "text", "buttons"]
             }
+          },
+          first_message: {
+            type: "string",
+            description:
+              "The id of the message people see first. Default: the first in messages."
           },
           form: {
             description:

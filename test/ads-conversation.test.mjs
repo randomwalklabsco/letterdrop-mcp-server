@@ -114,3 +114,79 @@ test("against an older Letterdrop API, conversation ads are explained", async ()
     /Conversation ads aren't available from this Letterdrop version/
   );
 });
+
+test("ads_create_campaign takes every conversation goal", async () => {
+  for (const goal of [
+    "leads",
+    "website_visits",
+    "brand_awareness",
+    "engagement",
+    "website_conversions"
+  ]) {
+    const { client, calls } = recording();
+    await toolHandlers.ads_create_campaign(
+      client,
+      toolSchemas.ads_create_campaign.parse({
+        type: "conversation",
+        goal,
+        daily_budget: 10
+      })
+    );
+    assert.equal(calls[0][2].goal, goal);
+  }
+});
+
+test("against an older Letterdrop API, a new goal is explained", async () => {
+  const older = {
+    writeAdsApiV2: async () => {
+      throw new Error(
+        'goal: Invalid option: expected one of "leads"|"website_visits"'
+      );
+    }
+  };
+  await assert.rejects(
+    toolHandlers.ads_create_campaign(older, {
+      type: "conversation",
+      goal: "engagement",
+      daily_budget: 10
+    }),
+    /goal leads or website_visits only/
+  );
+});
+
+test("ads_add_ad passes first_message, and moves that message first for an older API", async () => {
+  const { client, calls } = recording();
+  const withFirst = {
+    ...conversation,
+    messages: [conversation.messages[1], conversation.messages[0]],
+    first_message: "start"
+  };
+  await toolHandlers.ads_add_ad(
+    client,
+    toolSchemas.ads_add_ad.parse({ campaign_id: "77", conversation: withFirst })
+  );
+  assert.deepEqual(calls[0][2], { conversation: withFirst });
+
+  const sent = [];
+  const older = {
+    writeAdsApiV2: async (method, path, body) => {
+      sent.push(body);
+      if (body.conversation.first_message) {
+        throw new Error(
+          "conversation: unrecognized parameter(s): first_message"
+        );
+      }
+      return { ok: true };
+    }
+  };
+  await toolHandlers.ads_add_ad(older, {
+    campaign_id: "77",
+    conversation: withFirst
+  });
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].conversation.first_message, undefined);
+  assert.deepEqual(
+    sent[1].conversation.messages.map((m) => m.id),
+    ["start", "guide"]
+  );
+});
