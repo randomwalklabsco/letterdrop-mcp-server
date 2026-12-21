@@ -103,3 +103,13 @@ test("ads_cleanup_lead_forms lists, then archives on confirm", async () => {
     /campaign manager/
   );
 });
+
+test("job titles pass through as names, only when asked", async () => {
+  for (const tool of ["ads_create_campaign", "ads_update_campaign"]) {
+    const props = byName[tool].inputSchema.properties;
+    assert.ok(props.job_titles, tool);
+    assert.match(props.use_buyer_titles.description, /Only when the user asks/);
+  }
+  assert.match(byName.ads_sync_audience.description, /lead_form_publishing/);
+  assert.match(byName.ads_update_campaign.description, /lead_form_fix/);
+});
