@@ -48,7 +48,8 @@ const EXPECTED_TOOL_NAMES = [
   "ads_update_campaign",
   "ads_update_ad",
   "ads_remove_ad",
-  "ads_send_test"
+  "ads_send_test",
+  "ads_cleanup_lead_forms"
 ];
 
 const WRITE_TOOL_NAMES = [
@@ -64,7 +65,8 @@ const WRITE_TOOL_NAMES = [
   "ads_update_campaign",
   "ads_update_ad",
   "ads_remove_ad",
-  "ads_send_test"
+  "ads_send_test",
+  "ads_cleanup_lead_forms"
 ];
 
 const DESTRUCTIVE_TOOL_NAMES = [
@@ -74,7 +76,8 @@ const DESTRUCTIVE_TOOL_NAMES = [
   "update_knowledge_base_company_context",
   "ads_update_campaign",
   "ads_update_ad",
-  "ads_remove_ad"
+  "ads_remove_ad",
+  "ads_cleanup_lead_forms"
 ];
 
 const namesOf = (toolList) => toolList.map((tool) => tool.name);

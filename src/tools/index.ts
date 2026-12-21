@@ -148,7 +148,10 @@ import {
   AdsRemoveAdSchema,
   adsSendTestTool,
   handleAdsSendTest,
-  AdsSendTestSchema
+  AdsSendTestSchema,
+  adsCleanupLeadFormsTool,
+  handleAdsCleanupLeadForms,
+  AdsCleanupLeadFormsSchema
 } from "./ads.js";
 
 /**
@@ -215,7 +218,8 @@ const toolTitles: Record<string, string> = {
   ads_update_campaign: "Update Ads Campaign",
   ads_update_ad: "Update an Ad",
   ads_remove_ad: "Pause or Remove an Ad",
-  ads_send_test: "Send a Test of an Ad"
+  ads_send_test: "Send a Test of an Ad",
+  ads_cleanup_lead_forms: "Clean Up Unused Lead Forms"
 };
 
 /**
@@ -238,7 +242,9 @@ export const destructiveToolNames = new Set<string>([
   "ads_update_campaign",
   // Replaces a live ad, or pauses, resumes or removes one.
   "ads_update_ad",
-  "ads_remove_ad"
+  "ads_remove_ad",
+  // Archives lead forms (after the user confirms).
+  "ads_cleanup_lead_forms"
 ]);
 
 /**
@@ -262,7 +268,9 @@ const idempotentWriteToolNames = new Set<string>([
   "ads_sync_audience",
   "ads_update_campaign",
   // Setting the same status again changes nothing.
-  "ads_remove_ad"
+  "ads_remove_ad",
+  // Archived forms aren't listed again.
+  "ads_cleanup_lead_forms"
 ]);
 
 // Tools whose results come from outside the caller's workspace,
@@ -277,7 +285,8 @@ export const openWorldToolNames = new Set<string>([
   "ads_update_campaign",
   "ads_update_ad",
   "ads_remove_ad",
-  "ads_send_test"
+  "ads_send_test",
+  "ads_cleanup_lead_forms"
 ]);
 
 export interface ToolAnnotations {
@@ -360,7 +369,8 @@ const baseTools = [
   adsUpdateCampaignTool,
   adsUpdateAdTool,
   adsRemoveAdTool,
-  adsSendTestTool
+  adsSendTestTool,
+  adsCleanupLeadFormsTool
 ];
 
 // Export all tool definitions
@@ -400,7 +410,8 @@ export const toolHandlers = {
   ads_update_campaign: handleAdsUpdateCampaign,
   ads_update_ad: handleAdsUpdateAd,
   ads_remove_ad: handleAdsRemoveAd,
-  ads_send_test: handleAdsSendTest
+  ads_send_test: handleAdsSendTest,
+  ads_cleanup_lead_forms: handleAdsCleanupLeadForms
 };
 
 // Export all schemas
@@ -437,5 +448,6 @@ export const toolSchemas = {
   ads_update_campaign: AdsUpdateCampaignSchema,
   ads_update_ad: AdsUpdateAdSchema,
   ads_remove_ad: AdsRemoveAdSchema,
-  ads_send_test: AdsSendTestSchema
+  ads_send_test: AdsSendTestSchema,
+  ads_cleanup_lead_forms: AdsCleanupLeadFormsSchema
 };

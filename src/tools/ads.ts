@@ -89,7 +89,7 @@ export async function handleAdsStatus(
 export const adsStatusTool = {
   name: "ads_status",
   description:
-    "Where the workspace's ads setup stands. Call it first. `ready_for_campaigns` says whether ads_create_campaign can run; when false, `blockers` say what's missing and `next_step` how to fix the first one. `ready_to_activate` says whether a campaign can be turned on: drafts can be made while the exclusion list is still matching, but turning one on can't (`activation_blockers` says why), so nothing reaches customers or open deals. Returns the ads setup (`campaigns_allowed`: it can create campaigns; `image_ads_allowed`: it can run image ads as the company page, and `image_ads_note` says why not. When `campaigns_allowed` is false, give the user `next_step` (re-link). When only `image_ads_allowed` is false and the user wants an image ad, give them `image_ads_note`: `next_step` then covers campaigns, not image ads), the ad accounts with the linked member's role, the Letterdrop audiences and the exclusion list in the ad account (`ad_segment_urn` empty means not uploaded yet; the ad platform takes up to 48 hours to match; `can_target` and `targeting_note` say whether a campaign can target each audience now), the campaigns in the Letterdrop Signals campaign group, `lead_form_links` (lead form links saved from the last message ad and ones on the ad account's existing lead forms, to suggest; always confirm them with the user), and, with `include_senders: true`, `message_senders`: `known_senders` (senders of the ad account's existing message ads, so approved) and `account_members` (people who manage the ad account; not necessarily approved senders). The ad platform has no list of approved senders. With `include_ads: true`, each campaign also lists its `ads`: `status`, the ad platform's review (`review_status`, `rejection_reasons`), whether it's `serving` (`serving_hold_reasons` say why not), and a message ad's `subject`, `sender` and `body`, or a conversation ad's `conversation` (`first_message` and its `messages` with their buttons); `content_error` when one ad's message couldn't be read just then. Use it when the user asks about their ads or which one to change.",
+    "Where the workspace's ads setup stands. Call it first. `ready_for_campaigns` says whether ads_create_campaign can run; when false, `blockers` say what's missing and `next_step` how to fix the first one. `ready_to_activate` says whether a campaign can be turned on: drafts can be made while the exclusion list is still matching, but turning one on can't (`activation_blockers` says why), so nothing reaches customers or open deals. Returns the ads setup (`campaigns_allowed`: it can create campaigns; `image_ads_allowed`: it can run image ads as the company page, and `image_ads_note` says why not. When `campaigns_allowed` is false, give the user `next_step` (re-link). When only `image_ads_allowed` is false and the user wants an image ad, give them `image_ads_note`: `next_step` then covers campaigns, not image ads), the ad accounts with the linked member's role, the Letterdrop audiences and the exclusion list in the ad account (`ad_segment_urn` empty means not uploaded yet; the ad platform takes up to 48 hours to match; `can_target` and `targeting_note` say whether a campaign can target each audience now), the campaigns in the Letterdrop Signals campaign group (each with `daily_budget`, `total_budget`, `start_date`, `end_date`, `bid` and `targeting`: the audiences, seniorities, job functions and locations it targets, the excluded lists and `audience_expansion`; `warnings` flag a campaign that targets everyone at the companies, or one running while the exclusion list isn't ready), `live_without_exclusions` (campaigns running, maybe turned on in the ad platform, before the exclusion list can exclude anyone: tell the user and offer to pause them), `lead_form_publishing` (whether the linked member could publish this ad account's last lead form; `can_publish: false` adds a `lead_form_cannot_publish` blocker with `fix`, for message and conversation ads with a lead form only), `lead_form_links` (lead form links saved from the last message ad and ones on the ad account's existing lead forms, to suggest; always confirm them with the user), and, with `include_senders: true`, `message_senders`: `known_senders` (senders of the ad account's existing message ads, so approved) and `account_members` (people who manage the ad account; not necessarily approved senders). The ad platform has no list of approved senders. With `include_ads: true`, each campaign also lists its `ads`: `status`, the ad platform's review (`review_status`, `rejection_reasons`), whether it's `serving` (`serving_hold_reasons` say why not), and a message ad's `subject`, `sender` and `body`, or a conversation ad's `conversation` (`first_message` and its `messages` with their buttons); `content_error` when one ad's message couldn't be read just then. Use it when the user asks about their ads or which one to change.",
   inputSchema: {
     type: "object",
     properties: {
@@ -278,7 +278,11 @@ export const LOCATION_IDS: Record<string, number> = {
   Canada: 101174742,
   Australia: 101452733,
   India: 102713980,
-  Germany: 101282230
+  Germany: 101282230,
+  France: 105015875,
+  Netherlands: 102890719,
+  Ireland: 104738515,
+  Singapore: 102454443
 };
 const PLATFORM_ID_PREFIX = "urn:li";
 
@@ -336,6 +340,58 @@ const refusedBidFields = (error: unknown) =>
     errorMessage(error)
   );
 
+// Total budget and targeting edits.
+const TOTAL_BUDGET_PROPERTY = {
+  type: "number",
+  description:
+    "The most the campaign spends in all (lifetime), in the ad account's currency; at least the daily budget. Default: none (the daily budget and end date limit spend). Ask the user whether they want one."
+};
+const targetingSchema = {
+  seniorities: z.array(z.string()).optional(),
+  job_functions: z.array(z.string()).optional(),
+  locations: z.array(z.string()).optional()
+};
+const targetingBody = (args: {
+  seniorities?: string[];
+  job_functions?: string[];
+  locations?: string[];
+}) => ({
+  seniorities: toPlatformTargetingIds(
+    args.seniorities,
+    SENIORITY_IDS,
+    "seniority"
+  ),
+  job_functions: toPlatformTargetingIds(
+    args.job_functions,
+    JOB_FUNCTION_IDS,
+    "function"
+  ),
+  locations: toPlatformTargetingIds(args.locations, LOCATION_IDS, "geo")
+});
+const TARGETING_PROPERTIES = {
+  seniorities: {
+    type: "array",
+    items: { type: "string" },
+    description: `Seniority levels to narrow to, by name: ${Object.keys(SENIORITY_IDS).join(", ")}.`
+  },
+  job_functions: {
+    type: "array",
+    items: { type: "string" },
+    description: `Job functions to narrow to, by name: ${Object.keys(JOB_FUNCTION_IDS).join(", ")}.`
+  },
+  locations: {
+    type: "array",
+    items: { type: "string" },
+    description: `Countries to target, by name: ${Object.keys(LOCATION_IDS).join(", ")}. Anything else must be a location ID the user gave you, passed as given. Default: United States.`
+  }
+};
+const NEW_CAMPAIGN_FIELDS_UNAVAILABLE =
+  "total_budget and targeting changes aren't available from this Letterdrop version yet. Leave them out, or try again after the next Letterdrop update.";
+const refusedNewCampaignFields = (error: unknown) =>
+  /unrecognized parameter\(s\):[^;]*\b(total_budget|targeting_mode|seniorities|job_functions|locations)\b/.test(
+    errorMessage(error)
+  );
+
 export const AdsCreateCampaignSchema = z.object({
   ad_account_urn: adAccountUrn,
   type: z.enum(["display", "message", "conversation"]),
@@ -344,36 +400,25 @@ export const AdsCreateCampaignSchema = z.object({
   audience,
   sender: z.string().optional(),
   daily_budget: z.number(),
+  total_budget: z.number().positive().optional(),
   ...bidSchema,
   end_date: day.optional(),
-  seniorities: z.array(z.string()).optional(),
-  job_functions: z.array(z.string()).optional(),
-  locations: z.array(z.string()).optional()
+  ...targetingSchema
 });
 
 export async function handleAdsCreateCampaign(
   client: LetterboxClient,
   args: z.infer<typeof AdsCreateCampaignSchema>
 ): Promise<string> {
-  const body = withoutUndefined({
-    ...args,
-    seniorities: toPlatformTargetingIds(
-      args.seniorities,
-      SENIORITY_IDS,
-      "seniority"
-    ),
-    job_functions: toPlatformTargetingIds(
-      args.job_functions,
-      JOB_FUNCTION_IDS,
-      "function"
-    ),
-    locations: toPlatformTargetingIds(args.locations, LOCATION_IDS, "geo")
-  });
+  const body = withoutUndefined({ ...args, ...targetingBody(args) });
   try {
     return json(await client.writeAdsApiV2("post", "/ads/campaigns", body));
   } catch (error) {
     if (usesBidFields(args) && refusedBidFields(error)) {
       throw new Error(BIDS_UNAVAILABLE);
+    }
+    if (refusedNewCampaignFields(error)) {
+      throw new Error(NEW_CAMPAIGN_FIELDS_UNAVAILABLE);
     }
     if (
       args.type === "conversation" &&
@@ -419,7 +464,7 @@ export async function handleAdsCreateCampaign(
 export const adsCreateCampaignTool = {
   name: "ads_create_campaign",
   description:
-    "Create a DRAFT campaign (an ad set) in the Letterdrop Signals campaign group: display (single-image ad, website visits, automated CPC bidding), message (message ad with a lead form) or conversation (a message with reply buttons, each opening another message, a website or a lead form; `goal` leads needs a lead form button; website_visits, brand_awareness, engagement and website_conversions allow none. Use message for one call to action; conversation for a choice of paths, or a goal other than leads). It targets the Letterdrop audience, narrowed by the facets you pass, and always excludes the exclusion list; audience expansion and the Audience Network are off. Refused when the platform counts under 300 members (`audience_too_small`: widen the facets) or the daily budget is under 10. For a message or conversation campaign, ask the user who should send the ads and pass `sender`: the ad platform is asked whether they're approved. `sender.approved: false` means they aren't yet; the draft campaign is still made, and `sender.campaign_manager_url` and `sender.note` give the link to this campaign's ads and the steps to request them: pass those on, then run ads_add_ad once they've approved. The platform's API can't list approved senders or send the request. Bidding is automated unless you pass `bid_strategy: \"manual\"`; the reply's `bid` gives the strategy, any manual amount and the ad platform's suggested range, and `warnings` flag a bid that would buy few sends a day. Nothing spends until ads_update_campaign turns it on. Confirm the budget, bidding and dates with the user first.",
+    "Create a DRAFT campaign (an ad set) in the Letterdrop Signals campaign group: display (single-image ad, website visits, automated CPC bidding), message (message ad with a lead form) or conversation (a message with reply buttons, each opening another message, a website or a lead form; `goal` leads needs a lead form button; website_visits, brand_awareness, engagement and website_conversions allow none. Use message for one call to action; conversation for a choice of paths, or a goal other than leads). It targets the Letterdrop audience (a list of companies), narrowed by `seniorities`, `job_functions` and `locations` (by name), and always excludes the exclusion list; audience expansion and the Audience Network are off. Leave out both seniorities and job_functions to use the workspace's Knowledge Base buyers (`targeting_note` says so; tell the user what was picked, from `targeting`); send empty lists only if the user wants everyone at the companies, which `warnings` flags (a company list alone can be millions of people). Refused when the platform counts under 300 members (`audience_too_small`: widen the facets) or the daily budget is under 10. `total_budget` caps lifetime spend. For a message or conversation campaign, ask the user who should send the ads and pass `sender`: the ad platform is asked whether they're approved. `sender.approved: false` means they aren't yet; the draft campaign is still made, and `sender.campaign_manager_url` and `sender.note` give the link to this campaign's ads and the steps to request them: pass those on, then run ads_add_ad once they've approved. The platform's API can't list approved senders or send the request. Bidding is automated unless you pass `bid_strategy: \"manual\"`; the reply's `bid` gives the strategy, any manual amount and the ad platform's suggested range, and `warnings` flag a bid that would buy few sends a day. Nothing spends until ads_update_campaign turns it on. Confirm the budget, bidding and dates with the user first.",
   inputSchema: {
     type: "object",
     properties: {
@@ -449,27 +494,14 @@ export const adsCreateCampaignTool = {
         type: "number",
         description: "Daily budget in the ad account's currency, at least 10."
       },
+      total_budget: TOTAL_BUDGET_PROPERTY,
       ...BID_PROPERTIES,
       end_date: {
         type: "string",
         description:
           "Last day it runs, YYYY-MM-DD (UTC), inclusive. Default: no end."
       },
-      seniorities: {
-        type: "array",
-        items: { type: "string" },
-        description: `Seniority levels to narrow to, by name: ${Object.keys(SENIORITY_IDS).join(", ")}.`
-      },
-      job_functions: {
-        type: "array",
-        items: { type: "string" },
-        description: `Job functions to narrow to, by name: ${Object.keys(JOB_FUNCTION_IDS).join(", ")}.`
-      },
-      locations: {
-        type: "array",
-        items: { type: "string" },
-        description: `Countries to target, by name: ${Object.keys(LOCATION_IDS).join(", ")}. Anything else must be a location ID the user gave you, passed as given. Default: United States.`
-      }
+      ...TARGETING_PROPERTIES
     },
     required: ["type", "daily_budget"]
   }
@@ -607,7 +639,7 @@ export async function handleAdsAddAd(
 export const adsAddAdTool = {
   name: "ads_add_ad",
   description:
-    "Add a DRAFT ad to a campaign ads_create_campaign made. display: the image runs as the ad account's company page (needs `image_ads_allowed` and a page role: Super admin, Content admin or Sponsored Content Poster). message: the sender named in ads_create_campaign is used unless you pass another. The lead form needs `privacy_policy_url` and `thank_you_url`: suggest the ones in ads_status `lead_form_links` (or, with none, search the web for the company's privacy policy page), and ask the user to confirm or change them every time; never use a link the user hasn't confirmed. Both must be https pages that load (`invalid_lead_form_link` otherwise). Creates the message, a lead form and the ad. The sender must be approved for the ad account. `sender_not_found` lists the known senders and account members to choose from. `sender_not_approved` gives the campaign's ad-platform link, the steps to request the sender, and `ad_details` the user can fill in there; pass them on to the user. conversation: a tree of messages, starting at `first_message` (default: the first in the list); each button opens another message (`next` with its id), a website (`url`) or the lead form (`form`, which then needs `conversation.form`, its links confirmed as above). The ad platform allows one lead form per conversation: every form button opens the same one. A goal leads campaign needs at least one form button; the other goals take none. At most 25 messages (the form counts as one), 500 characters each, 1 to 5 buttons of 25 characters, no loops, every message reached by a button. The ad platform adds a \"Not interested\" button to the first message itself: don't add one. Personalization fields, filled in per person: %FIRSTNAME%, %LASTNAME%, %FULLNAME%, %COMPANYNAME%, %JOBTITLE%, %INDUSTRY% (first name and company name work best), in a message ad's subject and body and a conversation's subject and message text, never in buttons; anything else would be sent word for word, so it's refused (`invalid_personalization` for a message ad), and a message ad's `warnings` flag a subject that may pass 60 characters once filled in. Preview a draft with ads_send_test; change one later with ads_update_ad. Editing a message ad in the ad platform's campaign manager instead: its Save stays off until the call-to-action landing page URL box has a link. Any link works (the company's website): an ad with a lead form doesn't use it, and its button still opens the form. The whole tree is checked first (`invalid_conversation` lists every problem), and the sender is checked before anything is made. Once made, a conversation can't be changed or deleted on the ad platform: draft the whole tree with the user, show it as an outline, and get their go first; a change means adding a new ad. Only campaigns in the Letterdrop Signals group. Show the user the copy before calling it.",
+    "Add a DRAFT ad to a campaign ads_create_campaign made. display: the image runs as the ad account's company page (needs `image_ads_allowed` and a page role: Super admin, Content admin or Sponsored Content Poster). message: the sender named in ads_create_campaign is used unless you pass another. The lead form needs `privacy_policy_url` and `thank_you_url`: suggest the ones in ads_status `lead_form_links` (or, with none, search the web for the company's privacy policy page), and ask the user to confirm or change them every time; never use a link the user hasn't confirmed. Both must be https pages that load (`invalid_lead_form_link` otherwise). Creates the message, a lead form (published straight away) and the ad. If the ad platform won't publish the form, nothing is made and `lead_form_cannot_publish` gives the reason and the fix (the person who linked the ad account needs to be an admin or Lead Gen Forms manager of the ad account's company page): pass that on. The sender must be approved for the ad account. `sender_not_found` lists the known senders and account members to choose from. `sender_not_approved` gives the campaign's ad-platform link, the steps to request the sender, and `ad_details` the user can fill in there; pass them on to the user. conversation: a tree of messages, starting at `first_message` (default: the first in the list); each button opens another message (`next` with its id), a website (`url`) or the lead form (`form`, which then needs `conversation.form`, its links confirmed as above). The ad platform allows one lead form per conversation: every form button opens the same one. A goal leads campaign needs at least one form button; the other goals take none. At most 25 messages (the form counts as one), 500 characters each, 1 to 5 buttons of 25 characters, no loops, every message reached by a button. The ad platform adds a \"Not interested\" button to the first message itself: don't add one. Personalization fields, filled in per person: %FIRSTNAME%, %LASTNAME%, %FULLNAME%, %COMPANYNAME%, %JOBTITLE%, %INDUSTRY% (first name and company name work best), in a message ad's subject and body and a conversation's subject and message text, never in buttons; anything else would be sent word for word, so it's refused (`invalid_personalization` for a message ad), and a message ad's `warnings` flag a subject that may pass 60 characters once filled in. Preview a draft with ads_send_test; change one later with ads_update_ad. Editing a message ad in the ad platform's campaign manager instead: its Save stays off until the call-to-action landing page URL box has a link. Any link works (the company's website): an ad with a lead form doesn't use it, and its button still opens the form. The whole tree is checked first (`invalid_conversation` lists every problem), and the sender is checked before anything is made. Once made, a conversation can't be changed or deleted on the ad platform: draft the whole tree with the user, show it as an outline, and get their go first; a change means adding a new ad. Only campaigns in the Letterdrop Signals group. Show the user the copy before calling it.",
   inputSchema: {
     type: "object",
     properties: {
@@ -867,10 +899,13 @@ export const AdsUpdateCampaignSchema = z.object({
   ad_account_urn: adAccountUrn,
   campaign_id: z.string(),
   daily_budget: z.number().optional(),
+  total_budget: z.number().positive().nullable().optional(),
   status: z.enum(["ACTIVE", "PAUSED"]).optional(),
   confirm: z.boolean().optional(),
   ...bidSchema,
-  end_date: day.nullable().optional()
+  end_date: day.nullable().optional(),
+  ...targetingSchema,
+  targeting_mode: z.enum(["replace", "add"]).optional()
 });
 
 export async function handleAdsUpdateCampaign(
@@ -883,12 +918,15 @@ export async function handleAdsUpdateCampaign(
       await client.writeAdsApiV2(
         "patch",
         `/ads/campaigns/${encodeURIComponent(campaignId)}`,
-        withoutUndefined(body)
+        withoutUndefined({ ...body, ...targetingBody(body) })
       )
     );
   } catch (error) {
     if (usesBidFields(args) && refusedBidFields(error)) {
       throw new Error(BIDS_UNAVAILABLE);
+    }
+    if (refusedNewCampaignFields(error)) {
+      throw new Error(NEW_CAMPAIGN_FIELDS_UNAVAILABLE);
     }
     throw error;
   }
@@ -897,7 +935,7 @@ export async function handleAdsUpdateCampaign(
 export const adsUpdateCampaignTool = {
   name: "ads_update_campaign",
   description:
-    "Change a Letterdrop campaign's daily budget (at least 10), bidding (bid_strategy, bid_amount) or dates (start_date, end_date), or turn it on (ACTIVE) or off (PAUSED). ACTIVE starts spending real money: ask the user to confirm in this conversation, then send confirm: true. Turning on also turns on the Letterdrop Signals campaign group, moves a start date that has passed to now, publishes the ads' lead forms and turns on the campaign's draft ads; `ads` lists each one (`turned_on`, or `error`) and `ads_note` says they go through the ad platform's review (usually within 24 hours) before serving. It's refused with `exclusions_not_ready` while the exclusion list is still matching, so the ads can't reach customers or open deals; tell the user and try later. Only campaigns in that group.",
+    "Change a Letterdrop campaign's daily budget (at least 10), total budget (`total_budget`; null removes it), bidding (bid_strategy, bid_amount), dates (start_date, end_date) or targeting (`seniorities`, `job_functions`, `locations` by name; `targeting_mode` replace (default) sets each list you pass, [] removes seniorities or job functions, add adds to them; checked against the 300-member minimum first, and the reply's `targeting` and `audience_count` show the result), or turn it on (ACTIVE) or off (PAUSED). Confirm budget and targeting changes with the user first. ACTIVE starts spending real money: ask the user to confirm in this conversation, then send confirm: true. Turning on also turns on the Letterdrop Signals campaign group, moves a start date that has passed to now, publishes the ads' lead forms and turns on the campaign's draft ads; `ads` lists each one (`turned_on`, or `error`) and `ads_note` says they go through the ad platform's review (usually within 24 hours) before serving. It's refused with `exclusions_not_ready` while the exclusion list is still matching, so the ads can't reach customers or open deals; tell the user and try later. Only campaigns in that group.",
   inputSchema: {
     type: "object",
     properties: {
@@ -909,6 +947,18 @@ export const adsUpdateCampaignTool = {
       daily_budget: {
         type: "number",
         description: "New daily budget, at least 10"
+      },
+      total_budget: {
+        type: ["number", "null"],
+        description:
+          "New lifetime budget, at least the daily budget; null removes it."
+      },
+      ...TARGETING_PROPERTIES,
+      targeting_mode: {
+        type: "string",
+        enum: ["replace", "add"],
+        description:
+          "replace (default): each list you pass becomes the campaign's ([] removes seniorities or job functions). add: adds to the current values. Lists you leave out stay."
       },
       status: {
         type: "string",
@@ -1150,5 +1200,59 @@ export const adsSendTestTool = {
     type: "object",
     properties: AD_PROPERTIES,
     required: ["campaign_id", "creative_urn"]
+  }
+};
+// ── ads_cleanup_lead_forms ──────────────────────────────────────────
+
+export const AdsCleanupLeadFormsSchema = z.object({
+  ad_account_urn: adAccountUrn,
+  confirm: z.boolean().optional(),
+  form_ids: z.array(z.string()).optional()
+});
+
+const CLEANUP_UNAVAILABLE =
+  "Cleaning up lead forms isn't available from this Letterdrop version yet. The user can archive unused draft lead forms in the ad platform's campaign manager (account assets, lead gen forms).";
+
+export async function handleAdsCleanupLeadForms(
+  client: LetterboxClient,
+  args: z.infer<typeof AdsCleanupLeadFormsSchema>
+): Promise<string> {
+  try {
+    return json(
+      await client.writeAdsApiV2(
+        "post",
+        "/ads/lead-forms/cleanup",
+        withoutUndefined({ ...args })
+      )
+    );
+  } catch (error) {
+    if (
+      /No route POST \S*\/ads\/lead-forms\/cleanup/.test(errorMessage(error))
+    ) {
+      throw new Error(CLEANUP_UNAVAILABLE);
+    }
+    throw error;
+  }
+}
+
+export const adsCleanupLeadFormsTool = {
+  name: "ads_cleanup_lead_forms",
+  description:
+    "Find the ad account's draft lead forms that no ad uses (left behind by ads that failed after their form was made) and archive them. Without confirm it only lists them (`orphan_forms`): show the user, then, once they agree, call again with confirm: true (or `form_ids` for some). Draft forms never collected leads, so nothing is lost.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      ad_account_urn: AD_ACCOUNT_PROPERTY,
+      confirm: {
+        type: "boolean",
+        description: "true archives them, only after the user agreed"
+      },
+      form_ids: {
+        type: "array",
+        items: { type: "string" },
+        description: "Only these `form_id`s from the listing"
+      }
+    },
+    required: []
   }
 };
