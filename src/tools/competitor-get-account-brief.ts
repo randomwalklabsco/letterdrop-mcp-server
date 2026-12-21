@@ -7,6 +7,7 @@ import type { LetterboxClient } from "../client/letterbox-client.js";
 import type { QueryPairs } from "../client/api-v2-query.js";
 import {
   BRIEF_SECTIONS,
+  toBriefOrgChart,
   toBriefPerson,
   toBriefSummary,
   toBriefTimeline,
@@ -168,28 +169,33 @@ export async function handleGetAccountBrief(
   }
 
   const path = `/accounts/${encodeURIComponent(account.account_id)}`;
-  const [outreach, opportunities, committee, jobPostings] = await Promise.all([
-    // people reads it too, for each person's last touch.
-    sections.has("outreach") ||
-    sections.has("timeline") ||
-    sections.has("people")
-      ? client.getApiV2<Row>(`${path}/outreach`, [
-          ["activity_limit", "50"],
-          ["include", "contact_info"]
-        ])
-      : null,
-    sections.has("opportunities") || sections.has("timeline")
-      ? client.getApiV2<Row>(`${path}/opportunities`)
-      : null,
-    sections.has("people")
-      ? client.getApiV2<Row>(`${path}/buying-committee`, [
-          ["include", "contact_info"]
-        ])
-      : null,
-    sections.has("job_postings")
-      ? client.getApiV2<Row>(`${path}/job-postings`)
-      : null
-  ]);
+  const [outreach, opportunities, committee, jobPostings, orgChart] =
+    await Promise.all([
+      // people reads it too, for each person's last touch.
+      sections.has("outreach") ||
+      sections.has("timeline") ||
+      sections.has("people")
+        ? client.getApiV2<Row>(`${path}/outreach`, [
+            ["activity_limit", "50"],
+            ["include", "contact_info"]
+          ])
+        : null,
+      sections.has("opportunities") || sections.has("timeline")
+        ? client.getApiV2<Row>(`${path}/opportunities`)
+        : null,
+      sections.has("people")
+        ? client.getApiV2<Row>(`${path}/buying-committee`, [
+            ["include", "contact_info"]
+          ])
+        : null,
+      sections.has("job_postings")
+        ? client.getApiV2<Row>(`${path}/job-postings`)
+        : null,
+      // A failed org chart read costs the chart, never the brief.
+      sections.has("org_chart")
+        ? client.getApiV2<Row>(`${path}/org-chart`).catch(() => null)
+        : null
+    ]);
   const outreachData = (outreach?.data || null) as Row | null;
   const opportunityRows = ((opportunities?.data?.opportunities as Row[]) ||
     []) as Row[];
@@ -235,6 +241,8 @@ export async function handleGetAccountBrief(
   if (sections.has("opportunities")) brief.opportunities = opportunityRows;
   if (sections.has("job_postings"))
     brief.job_postings = jobPostings?.data || null;
+  if (sections.has("org_chart"))
+    brief.org_chart = toBriefOrgChart((orgChart?.data || null) as Row | null);
   brief.data_as_of = dataAsOf(accountResponse?.meta);
   return toToolOutput(brief);
 }
@@ -242,7 +250,7 @@ export async function handleGetAccountBrief(
 export const getAccountBriefTool = {
   name: "get_account_brief",
   description:
-    "Everything about one account before a call or a sequence: a `summary` (priority, stage, why_now, work_status, ICP fit, confirmed competitor or project with sources), a dated `timeline` (signals, our outreach, replies, meetings, opportunities and, when an ads account is linked, ad exposure: added to the ads list, days shown ads, ad clicks and website visits from ads; oldest first; undated historic relationships listed separately as `pre_existing_relationships`), `people` (contacts with signals and the buying committee, with business contact details `businessEmail` and `businessPhone`, `recommendedAction` and `recommendedChannels`, outreach state and `last_touch_date`), `outreach`, `opportunities` and `job_postings`. Look the account up by account_id, domain or name. An unknown company returns found:false with close matches in `suggestions`.",
+    "Everything about one account before a call or a sequence: a `summary` (priority, stage, why_now, work_status, ICP fit, confirmed competitor or project with sources), a dated `timeline` (signals, our outreach, replies, meetings, opportunities and, when an ads account is linked, ad exposure: added to the ads list, days shown ads, ad clicks and website visits from ads; oldest first; undated historic relationships listed separately as `pre_existing_relationships`), `people` (contacts with signals and the buying committee, with business contact details `businessEmail` and `businessPhone`, `recommendedAction` and `recommendedChannels`, outreach state and `last_touch_date`), `outreach`, `opportunities`, `job_postings` and `org_chart` (the account's team structure: teams, and every person with signals, on the buying committee or in your CRM, with `manager_id` pointing at their likely manager; reporting lines are inferred from job titles, so present them as likely). Look the account up by account_id, domain or name. An unknown company returns found:false with close matches in `suggestions`.",
   inputSchema: {
     type: "object",
     properties: {

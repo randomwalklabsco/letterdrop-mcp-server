@@ -285,6 +285,80 @@ test("get_account_brief publishes business details only", async () => {
   assertBusinessOnly(result, "get_account_brief");
 });
 
+test("get_account_brief carries the account's team structure", async () => {
+  const { client, calls } = fakeLetterbox({
+    "GET /api/v2/accounts/domain:acme.com": envelope({ account: accountRow() }),
+    "GET /api/v2/accounts/domain:acme.com/org-chart": envelope({
+      account_id: "domain:acme.com",
+      teams: [{ team_name: "Finance", team_size: 2 }],
+      reporting_lines_inferred: true,
+      crm_contacts_omitted: 0,
+      people: [
+        {
+          person_id: "sam",
+          manager_id: null,
+          contact_name: "Sam",
+          contact_job_title: "Director of Finance",
+          contact_network_url: "https://example.com/in/sam",
+          contact_team: "Finance",
+          contact_seniority_level: 4,
+          contact_sources: ["buying_committee", "crm"],
+          contact_in_crm: true,
+          outreach_contacted: true,
+          outreach_last_contacted_date: "2026-11-02",
+          outreach_contacted_by_email: "rep@example.com",
+          vendor_names: []
+        },
+        {
+          person_id: "ana",
+          manager_id: "sam",
+          contact_name: "Ana",
+          contact_job_title: "Financial Analyst",
+          contact_team: "Finance",
+          contact_sources: ["signal"],
+          vendor_names: ["PiedPiper"],
+          contact_latest_signal_date: "2026-10-30"
+        }
+      ]
+    })
+  });
+  const result = JSON.parse(
+    await toolHandlers.get_account_brief(client, {
+      account_id: "domain:acme.com",
+      sections: ["org_chart"]
+    })
+  );
+  assert.ok(calls.some((call) => call.path.endsWith("/org-chart")));
+  assert.equal(result.org_chart.reporting_lines_inferred, true);
+  assert.match(result.org_chart.note, /inferred from job titles/);
+  assert.deepEqual(result.org_chart.teams, [
+    { team_name: "Finance", team_size: 2 }
+  ]);
+  const [sam, ana] = result.org_chart.people;
+  assert.equal(sam.contact_profile_url, "https://example.com/in/sam");
+  assert.equal(sam.manager_id, null);
+  assert.equal(ana.manager_id, "sam");
+  assert.equal(ana.latestSignalDate, "2026-10-30");
+  assert.deepEqual(ana.vendor_names, ["PiedPiper"]);
+  // The rep's address is not a business detail of the account's people.
+  assert.doesNotMatch(JSON.stringify(result), /rep@example\.com/);
+  assertBusinessOnly(result, "get_account_brief");
+});
+
+test("get_account_brief survives a failed org chart read", async () => {
+  const { client } = fakeLetterbox({
+    "GET /api/v2/accounts/domain:acme.com": envelope({ account: accountRow() })
+  });
+  const result = JSON.parse(
+    await toolHandlers.get_account_brief(client, {
+      account_id: "domain:acme.com",
+      sections: ["summary", "org_chart"]
+    })
+  );
+  assert.equal(result.found, true);
+  assert.equal(result.org_chart, null);
+});
+
 test("find_accounts publishes the people it includes with business details only", async () => {
   const { client } = fakeLetterbox({
     "GET /api/v2/accounts": envelope(
