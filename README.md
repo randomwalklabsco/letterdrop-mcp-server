@@ -5,7 +5,7 @@ With Letterdrop, you can ask questions in natural language and get back structur
 Use it to:
 
 - Prioritize accounts: rank the companies to work this week by competitor signal and timing, with why now and who to contact.
-- Brief an account: signals, buying committee, outreach history and CRM deal state in one call.
+- Brief an account: signals, buying committee, team structure (who likely reports to whom), outreach history and CRM deal state in one call.
 - Track changes: see which accounts moved since a date.
 - Report impact: deals, meetings, pipeline and win rate from competitor signals.
 - Build audiences: export an ad audience or contact list as a CSV link.
