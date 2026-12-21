@@ -31,6 +31,7 @@ const COMPETITOR_TASKS_SECTION = `## Competitor accounts: pick the tool by the j
 - "What happened with the accounts we flagged?" → \`whats_changed\` with \`since\`.
 - "What is Letterdrop worth / what did it source last quarter?" → \`get_roi_report\` with an explicit \`start_date\` and \`end_date\`. Keep sourced and influenced separate and quote the \`caveats\`.
 - "Tell me about this company before my call" → \`get_account_brief\`.
+- "Who works where / who reports to whom at this account?" → \`get_account_brief\` with \`sections: ["org_chart"]\`. Its \`manager_id\` lines are inferred from job titles: call them likely reporting lines, never confirmed ones.
 - A specific list ("High priority accounts on HubSpot") → \`find_accounts\`; call \`describe_fields\` first when you need this workspace's competitor names, stages, owners or custom field values.
 - An ad audience or sequence upload → \`export_audience\`, and share its \`url\` instead of pasting rows.
 - When the user claims, rules out or confirms an account → \`update_account\`, only for accounts they named.

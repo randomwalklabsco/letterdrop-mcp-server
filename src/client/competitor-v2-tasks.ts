@@ -844,8 +844,51 @@ export const BRIEF_SECTIONS = [
   "people",
   "outreach",
   "opportunities",
-  "job_postings"
+  "job_postings",
+  "org_chart"
 ] as const;
+
+// The account's team structure (GET /accounts/{id}/org-chart):
+// teams, then everyone on them with manager_id pointing at their likely
+// manager. Reporting lines are inferred from job titles, never stored.
+export const ORG_CHART_NOTE =
+  "Reporting lines are inferred from job titles (each person reports to the nearest more senior teammate; team heads to the matching executive; executives to the CEO or founder). Present them as likely, not known.";
+
+export function toBriefOrgChart(data: Row | null | undefined): Row | null {
+  if (!data) return null;
+  const people = Array.isArray(data.people) ? (data.people as Row[]) : [];
+  return {
+    reporting_lines_inferred: true,
+    note: ORG_CHART_NOTE,
+    teams: Array.isArray(data.teams) ? data.teams : [],
+    people: people.map((person) => ({
+      person_id: person.person_id || "",
+      manager_id: person.manager_id ?? null,
+      contact_name: person.contact_name || "",
+      contact_job_title: person.contact_job_title || "",
+      contact_profile_url: profileUrlOf(person),
+      contact_team: person.contact_team || "",
+      contact_seniority_level: person.contact_seniority_level ?? null,
+      contact_location: person.contact_location || "",
+      contact_sources: Array.isArray(person.contact_sources)
+        ? person.contact_sources
+        : [],
+      contact_buying_committee_role: person.contact_buying_committee_role || "",
+      contact_in_crm: person.contact_in_crm === true,
+      contact_is_warm: person.contact_is_warm === true,
+      outreach_contacted: person.outreach_contacted === true,
+      outreach_last_contacted_date: person.outreach_last_contacted_date || "",
+      outreach_replied: person.outreach_replied === true,
+      outreach_last_replied_date: person.outreach_last_replied_date || "",
+      outreach_contacted_by_name: person.outreach_contacted_by_name || "",
+      vendor_names: Array.isArray(person.vendor_names)
+        ? person.vendor_names
+        : [],
+      latestSignalDate: person.contact_latest_signal_date || ""
+    })),
+    crm_contacts_omitted: Number(data.crm_contacts_omitted) || 0
+  };
+}
 
 export function toBriefSummary(account: Row, nowMs = Date.now()): Row {
   const triggers = toTriggers(account, nowMs);
