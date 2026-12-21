@@ -1224,7 +1224,7 @@ export const AdsCleanupLeadFormsSchema = z.object({
 });
 
 const CLEANUP_UNAVAILABLE =
-  "Cleaning up lead forms isn't available from this Letterdrop version yet. The user can archive unused draft lead forms in the ad platform's campaign manager (account assets, lead gen forms).";
+  "Cleaning up lead forms isn't available from this Letterdrop version yet. The user can archive unused lead forms in the ad platform's campaign manager (account assets, lead gen forms).";
 
 export async function handleAdsCleanupLeadForms(
   client: LetterboxClient,
@@ -1251,7 +1251,7 @@ export async function handleAdsCleanupLeadForms(
 export const adsCleanupLeadFormsTool = {
   name: "ads_cleanup_lead_forms",
   description:
-    "Find the ad account's draft lead forms that no ad uses (left behind by ads that failed after their form was made) and archive them. Without confirm it only lists them (`orphan_forms`): show the user, then, once they agree, call again with confirm: true (or `form_ids` for some). Draft forms never collected leads, so nothing is lost.",
+    "Find the ad account's lead forms that no ad uses (left behind by ads that failed after their form was made) and archive them. Without confirm it only lists them (`orphan_forms`, each with its `state`): show the user, then, once they agree, call again with confirm: true, which archives the DRAFT ones (or `form_ids` for some). A PUBLISHED one is archived only when named in `form_ids`: it may have been made in the ad platform for an ad still to come, so ask the user about each. Draft forms never collected leads, so nothing is lost.",
   inputSchema: {
     type: "object",
     properties: {
