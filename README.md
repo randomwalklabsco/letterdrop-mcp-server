@@ -60,8 +60,9 @@ Every tool is a thin layer over the published [Letterdrop API v2](https://docs.l
 | `ads_update_ad`                         | write  | `PATCH /ads/campaigns/{id}/ads/{ad_id}`                                                          | Changes a message ad's text, sender or form button; an ad past draft is replaced (after the user confirms).             |
 | `ads_remove_ad`                         | write  | `POST /ads/campaigns/{id}/ads/{ad_id}/status`                                                    | Pauses, resumes, archives or removes one ad, after the user confirms.                                                   |
 | `ads_send_test`                         | write  | `POST /ads/campaigns/{id}/ads/{ad_id}/test`                                                      | Sends a test of a draft message ad to the person who linked the ad account.                                             |
+| `ads_cleanup_lead_forms`                | write  | `POST /ads/lead-forms/cleanup`                                                                   | Lists lead forms no ad uses and, once the user confirms, archives them (published ones only when named).                |
 
-Every tool carries a `title` and the `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` annotations. `openWorldHint` is true on `get_public_profile`, which reads public data about a person the caller names, and on the `ads_*` tools, which act in the customer's connected ad account; every other tool acts only on the caller's own Letterdrop workspace. `update_account`, `remove_target_accounts`, the two Knowledge Base updates, `ads_update_campaign`, `ads_update_ad` and `ads_remove_ad` are marked destructive, because they remove or replace stored data (a claim can replace a teammate's claim), start and stop ad spend, or replace and remove ads.
+Every tool carries a `title` and the `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` annotations. `openWorldHint` is true on `get_public_profile`, which reads public data about a person the caller names, and on the `ads_*` tools, which act in the customer's connected ad account; every other tool acts only on the caller's own Letterdrop workspace. `update_account`, `remove_target_accounts`, the two Knowledge Base updates, `ads_update_campaign`, `ads_update_ad`, `ads_remove_ad` and `ads_cleanup_lead_forms` are marked destructive, because they remove or replace stored data (a claim can replace a teammate's claim), start and stop ad spend, replace and remove ads, or archive lead forms.
 
 The server also publishes one prompt and one resource (`letterdrop://guides/orchestration-playbook`) explaining how to use these tools together.
 
@@ -169,7 +170,7 @@ Clients authenticate with OAuth 2.1 (authorization code + PKCE S256, dynamic cli
 Scopes:
 
 - `mcp.read`: every read tool
-- `mcp.write`: also allows the write tools (`update_account`, `add_target_accounts`, `remove_target_accounts`, `update_knowledge_base_buyer_filters`, `update_knowledge_base_company_context`, `set_active_workspace`, `ads_sync_audience`, `ads_create_campaign`, `ads_add_ad`, `ads_update_campaign`, `ads_update_ad`, `ads_remove_ad`, `ads_send_test`)
+- `mcp.write`: also allows the write tools (`update_account`, `add_target_accounts`, `remove_target_accounts`, `update_knowledge_base_buyer_filters`, `update_knowledge_base_company_context`, `set_active_workspace`, `ads_sync_audience`, `ads_create_campaign`, `ads_add_ad`, `ads_update_campaign`, `ads_update_ad`, `ads_remove_ad`, `ads_send_test`, `ads_cleanup_lead_forms`)
 
 A read-only grant never sees the write tools in `tools/list`, and a call is refused if made anyway. The Letterdrop API also checks scope on every request, and that API check is the real authorization.
 
