@@ -37,7 +37,7 @@ const CompanySizeOptionSchema = z.union([
 const COMPANY_SIZE_DESCRIPTION = `Company sizes (employee-count ranges): ${KNOWLEDGE_BASE_COMPANY_SIZES.join(", ")}. The sizes get_knowledge_base_buyer_filters returns can be sent back as they are.`;
 
 const FULL_BUYING_COMMITTEE_DESCRIPTION =
-  "Full Buying Committee tab. Send it only when the user is editing the committee: it is generated in the background, and a committee sent here is kept as the user's edit from then on, so sending back a stale copy can overwrite a newer generated one.";
+  "Full Buying Committee tab: everyone involved in a buying decision. Competitor monitoring reads this tab to decide who counts as a buyer, and it is the only tab the app shows in a workspace that uses only competitor monitoring, so a buyer's job titles, excluded keywords and countries belong here. Send it when the user is setting or editing the committee, not to send back a copy you read: it can be generated in the background, and a committee sent here is kept as the user's edit from then on, so a stale copy can overwrite a newer generated one.";
 
 const LOCATION_DESCRIPTION =
   'Countries, as names ("United States") or ISO 3166-1 alpha-2 codes ("US"). Unrecognized countries are rejected.';
@@ -273,7 +273,7 @@ const buyerFilterGroupJsonSchema = (
 export const updateKnowledgeBaseBuyerFiltersTool = {
   name: "update_knowledge_base_buyer_filters",
   description:
-    "Update the knowledge-base buyer filters: company size, industries and HQ locations, plus each tab's keywords in job title, excluded keywords, seniorities and locations (tabs: decision_makers, individual_contributors = End Users, full_buying_committee). Within a group you send, each list you include replaces the stored list and lists you leave out are kept, so to add a keyword, read the current list with get_knowledge_base_buyer_filters and send it back with the addition. Industries are matched by name to the Knowledge Base's industry list; an unknown company size, industry, seniority or country is rejected with the offending values listed, and nothing is saved. The Full Buying Committee uses the Decision Makers seniorities. A member who can't edit workspace settings (Viewer) can't make this change. These filters drive who outreach and contact-finding workflows target: confirm the exact change with the user before calling.",
+    "Update the knowledge-base buyer filters: company size, industries and HQ locations, plus each tab's keywords in job title, excluded keywords, seniorities and locations (tabs: decision_makers, individual_contributors = End Users, full_buying_committee). Competitor monitoring reads full_buying_committee only: titles saved to the other two tabs do not reach it. Within a group you send, each list you include replaces the stored list and lists you leave out are kept, so to add a keyword, read the current list with get_knowledge_base_buyer_filters and send it back with the addition. Industries are matched by name to the Knowledge Base's industry list; an unknown company size, industry, seniority or country is rejected with the offending values listed, and nothing is saved. The Full Buying Committee uses the Decision Makers seniorities. A member who can't edit workspace settings (Viewer) can't make this change. These filters drive who outreach and contact-finding workflows target: confirm the exact change with the user before calling.",
   inputSchema: {
     type: "object",
     properties: {
