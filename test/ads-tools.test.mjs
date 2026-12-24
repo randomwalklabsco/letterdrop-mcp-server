@@ -359,3 +359,15 @@ test("seniority and job function names become the platform's IDs", async () => {
     undefined
   );
 });
+
+test("ads_update_campaign asks for confirm on a live budget or bid", () => {
+  const tool = tools.find(({ name }) => name === "ads_update_campaign");
+  assert.match(
+    tool.description,
+    /a new budget or bid also needs confirm: true/
+  );
+  assert.match(
+    tool.inputSchema.properties.confirm.description,
+    /new budget or bid of a campaign that is already on/
+  );
+});
