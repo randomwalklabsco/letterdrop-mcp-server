@@ -360,6 +360,11 @@ test("seniority and job function names become the platform's IDs", async () => {
   );
 });
 
+test("ads_update_campaign says how to switch a campaign to job titles", () => {
+  const tool = tools.find(({ name }) => name === "ads_update_campaign");
+  assert.match(tool.description, /then send the titles with replace/);
+});
+
 test("ads_update_campaign asks for confirm on a live budget or bid", () => {
   const tool = tools.find(({ name }) => name === "ads_update_campaign");
   assert.match(
