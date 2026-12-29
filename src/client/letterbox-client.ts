@@ -8,6 +8,7 @@
  */
 
 import axios, { AxiosInstance, InternalAxiosRequestConfig } from "axios";
+import { clientIpHeaders } from "../client-ip.js";
 import type {
   KnowledgeBaseBuyerFilterGroup,
   KnowledgeBaseBuyerFiltersResponse,
@@ -153,6 +154,13 @@ export class LetterboxClient {
       headers,
       timeout: 30000, // 30 second timeout
       ...(config.adapter ? { adapter: config.adapter } : {})
+    });
+    // Per request, not in the default headers: the signature expires.
+    this.client.interceptors.request.use((requestConfig) => {
+      Object.entries(clientIpHeaders()).forEach(([name, value]) =>
+        requestConfig.headers.set(name, value)
+      );
+      return requestConfig;
     });
     this.client.interceptors.response.use(undefined, async (error: unknown) => {
       const retryDelaySeconds = toApiV2RetryDelaySeconds(error);
