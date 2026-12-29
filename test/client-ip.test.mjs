@@ -20,8 +20,8 @@ test("reads the last X-Forwarded-For entry, not one the caller wrote", () => {
 });
 
 test("API requests carry the signed address of the request behind them", async (t) => {
-  process.env.MCP_CLIENT_IP_SECRET = "s3cret";
-  t.after(() => delete process.env.MCP_CLIENT_IP_SECRET);
+  process.env.MCP_INTERNAL_CLIENT_IP_SECRET = "s3cret";
+  t.after(() => delete process.env.MCP_INTERNAL_CLIENT_IP_SECRET);
   const seen = [];
   const api = http.createServer((req, res) => {
     seen.push(req.headers["x-letterdrop-client-ip"]);
@@ -53,6 +53,6 @@ test("API requests carry the signed address of the request behind them", async (
 });
 
 test("sends nothing without the shared secret", () => {
-  delete process.env.MCP_CLIENT_IP_SECRET;
+  delete process.env.MCP_INTERNAL_CLIENT_IP_SECRET;
   assert.deepEqual(runWithClientIp("203.0.113.5", clientIpHeaders), {});
 });

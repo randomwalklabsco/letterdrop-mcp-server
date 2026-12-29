@@ -8,8 +8,12 @@ import type { IncomingHttpHeaders } from "node:http";
  * restrict MCP connections to an IP allowlist, and without this the API only
  * sees this server's own address.
  *
- * The value is signed with MCP_CLIENT_IP_SECRET, shared with the API, so
+ * The value is signed with MCP_INTERNAL_CLIENT_IP_SECRET, shared with the API, so
  * nobody else can claim an address. Without the secret nothing is sent.
+ *
+ * To enable it, add MCP_INTERNAL_CLIENT_IP_SECRET to this service's Cloud Run
+ * env vars, with the same value as on the API. Until then, a workspace that
+ * restricts MCP connections by IP refuses every request from this server.
  */
 export const CLIENT_IP_HEADER = "X-Letterdrop-Client-Ip";
 
@@ -42,7 +46,7 @@ export function runWithClientIp<T>(ip: string, callback: () => T): T {
 /** The signed header for the current request, or none outside of one. */
 export function clientIpHeaders(now = Date.now()): Record<string, string> {
   const ip = clientIp.getStore();
-  const secret = process.env.MCP_CLIENT_IP_SECRET;
+  const secret = process.env.MCP_INTERNAL_CLIENT_IP_SECRET;
   if (!ip || !secret) {
     return {};
   }
