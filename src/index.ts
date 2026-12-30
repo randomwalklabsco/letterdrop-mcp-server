@@ -28,6 +28,7 @@ import {
   filterToolsForScope,
   isToolAllowedForScope
 } from "./scope.js";
+import { getConnectingIp, runWithClientIp } from "./client-ip.js";
 import {
   MCP_RESOURCE_PATHS,
   SCOPES_SUPPORTED,
@@ -805,6 +806,13 @@ async function startServer() {
 
   // Middleware for parsing JSON bodies
   app.use(express.json());
+
+  app.use((req, _res, next) => {
+    runWithClientIp(
+      getConnectingIp(req.headers, req.socket.remoteAddress),
+      next
+    );
+  });
 
   // CORS headers for browser auth clients (Claude web / local MCP inspector) and MCP consumers.
   app.use((req, res, next) => {

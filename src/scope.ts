@@ -15,6 +15,7 @@
  * allowed. That is why this is safe to fail open: it is not the control.
  */
 
+import { clientIpHeaders } from "./client-ip.js";
 import { readOnlyToolNames } from "./tools/index.js";
 
 export const MCP_SCOPE_READ = "mcp.read";
@@ -173,7 +174,10 @@ export function createScopeResolver(
       const doFetch = fetchImpl || fetch;
       const response = await doFetch(`${apiUrl}/api/v1/mcp/token-info`, {
         method: "GET",
-        headers: { Authorization: `Bearer ${accessToken}` },
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          ...clientIpHeaders()
+        },
         signal: AbortSignal.timeout(timeoutMs)
       });
       if (response.ok) {
